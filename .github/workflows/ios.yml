@@ -1,0 +1,34 @@
+# iOS アプリ（ios/）を GitHub の Mac で組み立て、Sideloadly などで入れられる .ipa を作る（署名なし。署名は入れるときに行う）
+name: iOS
+on:
+  push:
+    paths: ["ios/**", "app/material.js", "app/subtitle.js", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: brew install xcodegen && cd ios && xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/Listening.xcodeproj -scheme Listening -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build.log | grep -E "error:|warning: .*(Concurrency|isolated)|BUILD" || true
+          test -d build/Build/Products/Release-iphoneos/Listening.app
+      - name: Make the .ipa
+        run: |
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Listening.app Payload/
+          zip -qry Listening.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Listening-ipa
+          path: Listening.ipa
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
