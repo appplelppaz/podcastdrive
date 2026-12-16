@@ -140,7 +140,7 @@ final class ListeningTests: XCTestCase {
         library.delete(item)
     }
 
-    func waitUntil(_ seconds: Double, _ cond: () -> Bool) async throws {
+    func waitUntil(_ seconds: Double, _ cond: @escaping () -> Bool) async throws {
         let end = Date().addingTimeInterval(seconds)
         while !cond() {
             if Date() > end { XCTFail("timed out"); return }
