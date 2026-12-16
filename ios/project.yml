@@ -49,3 +49,21 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+  ListeningTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [ListeningTests]
+    dependencies:
+      - target: Listening
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.appplelppaz.listening.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  Listening:
+    build:
+      targets:
+        Listening: all
+    test:
+      targets: [ListeningTests]
