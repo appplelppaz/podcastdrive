@@ -270,7 +270,7 @@ final class Player {
         u.prefersAssistiveTechnologySettings = false
         speechFrom = start
         speechAt = start
-        return await withCheckedContinuation { c in
+        return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
             speech.finish = { c.resume(returning: true) }
             synth.speak(u)
         }
@@ -355,20 +355,22 @@ final class Player {
             MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
-        MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
     }
 
     private func setupRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in self?.play(); return .success }
-        c.pauseCommand.addTarget { [weak self] _ in self?.pause(); return .success }
-        c.togglePlayPauseCommand.addTarget { [weak self] _ in self?.toggle(); return .success }
-        c.nextTrackCommand.addTarget { [weak self] _ in self?.next(); return .success }
-        c.previousTrackCommand.addTarget { [weak self] _ in
-            guard let self else { return .commandFailed }
-            if s.carPreviousRestarts { restart() } else { previous() }
-            return .success
+        // 操作は main スレッドに届く
+        func on(_ command: MPRemoteCommand, _ act: @escaping @MainActor (Player) -> Void) {
+            command.addTarget { [weak self] _ in
+                MainActor.assumeIsolated { if let self { act(self) } }
+                return .success
+            }
         }
+        on(c.playCommand) { $0.play() }
+        on(c.pauseCommand) { $0.pause() }
+        on(c.togglePlayPauseCommand) { $0.toggle() }
+        on(c.nextTrackCommand) { $0.next() }
+        on(c.previousTrackCommand) { $0.s.carPreviousRestarts ? $0.restart() : $0.previous() }
         // 秒送りのボタンは出さない（車やロック画面で「前へ・次へ」を出すため）
         c.skipForwardCommand.isEnabled = false
         c.skipBackwardCommand.isEnabled = false
@@ -387,15 +389,15 @@ final class SpeechEvents: NSObject, AVSpeechSynthesizerDelegate {
         f?()
     }
 
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
         Task { @MainActor in self.finishNow() }
     }
 
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) {
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) {
         Task { @MainActor in self.finishNow() }
     }
 
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, willSpeakRangeOfSpeechString r: NSRange, utterance u: AVSpeechUtterance) {
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, willSpeakRangeOfSpeechString r: NSRange, utterance u: AVSpeechUtterance) {
         Task { @MainActor in self.onWord?(r.location) }
     }
 }

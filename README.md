@@ -48,7 +48,32 @@ docs/     デザインの計画
 - Apple Podcasts を読むには、「システム設定 → プライバシーとセキュリティ → フルディスクアクセス」で「ターミナル」をオンにします。
 - Settings の **Podcasts** はライブラリの場所、**Other files** は置き場所が決まらない回のファイルの置き場所です。
 
-## Listening（iPhone・iPad）
+## Listening（iOS アプリ。`ios/`）
+
+iPhone・iPad で使うアプリです。Web アプリと同じ使い方で、次の点がよくなっています。
+
+- 画面をロックしても、最後まで流れ続ける（運転中・ランニング中）。
+- 車・ロック画面・イヤホンの「前へ・次へ」で文を移る。電話が来たら止まり、その位置から続けられる。
+- 端末の声で読む教材も、選んだ声のまま読む（iOS の読み上げを直接使う）。
+- 取り込んだ教材はアプリの中に保存する（消えない・通信なしで聞ける）。
+- iPad は左に一覧、右に文の一覧。再生は全画面で大きな字幕。
+
+取り込むもの: Studio で作った `名前.listening.json` と `名前.listening.m4a`（訳・解説の声入り）。
+以前の形（`.mp3`・`.json`・`.ttml`）もそのまま取り込めます（変換は Web アプリと同じコードで行う）。
+
+### iPhone・iPad に入れる
+
+1. Mac で `ios/Listening.command` をダブルクリックする（初回は右クリック →「開く」）。
+   XcodeGen を入れ、Xcode でアプリを組み立てて `ios/Listening.ipa` を作り、Sideloadly を開きます。
+2. iPhone をケーブルでつなぎ、Sideloadly に `Listening.ipa` を入れて、Apple ID で **Start**。iPad も同じようにする。
+3. 初めてのときは、iPhone の「設定 → 一般 → VPNとデバイス管理」で自分の Apple ID を信頼し、
+   「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにする（iOS が求めたとき）。
+
+- 無料の Apple ID で入れたアプリは、7日ごとに入れ直しが必要です（Sideloadly で同じ操作）。
+  年額の Apple Developer Program に入ると1年使えます。
+- GitHub の **Actions → iOS** でも、変更のたびに同じ `.ipa` が作られます（Artifacts の Listening-ipa）。
+
+## Listening（Web アプリ）
 
 - iPhone: https://podcastdrive-app.vercel.app
 - iPad: https://podcastdrive-app.vercel.app/ipad/

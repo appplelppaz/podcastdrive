@@ -102,6 +102,17 @@ URL は `https://podcastdrive-app.vercel.app/ipad/`（`vercel.json` の書き換
 - 言葉は英語で短く: Prompt / Make / Stop / Copy / Show / Again / Test。足りないもの（Claude Code など）は上に警告色で1行ずつ。
 - 書体は Mac に入っている Avenir Next（配布するフォントを増やさない）。
 
+## iOS アプリ（`ios/`）
+
+Web アプリと同じ計画（色・言葉・画面の並び）を SwiftUI で作る。違うのは、iOS の部品に合わせたところだけ。
+
+- 色は同じ6色（`Theme.swift`）。暗い画面と明るい画面の両方。
+- 書体は端末の書体（SF Pro・ヒラギノ）。太さ（regular・bold）で役割を分ける。Atkinson Hyperlegible は Web 用（woff2）なので使わない。
+- 一覧・エピソード・設定は iOS の標準の並び（ナビゲーション、Form）に、面を使わず文字と線で載せる。設定だけは Form の面を使う（iOS で見慣れた形）。
+- 再生画面は Web と同じ: 左揃え・大きな原文・その下に琥珀色の線と説明。iPad は原文 64pt・説明 44pt。
+- 操作したことは軽い振動（文が移ったとき・止めた・再開したとき）で伝える。字幕に重なる表示は出さない。
+- 言葉は英語で短く（Continue / Restart / Play / Add / Settings / Test / Done）。
+
 ## 原則
 
 - 目立たせるのは「いま読んでいる語」の琥珀色の1か所だけ。ほかは静かにする。
