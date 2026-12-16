@@ -64,7 +64,9 @@ iPhone・iPad で使うアプリです。Web アプリと同じ使い方で、�
 ### iPhone・iPad に入れる
 
 1. Mac で `ios/Listening.command` をダブルクリックする（初回は右クリック →「開く」）。
-   XcodeGen を入れ、Xcode でアプリを組み立てて `ios/Listening.ipa` を作り、Sideloadly を開きます。
+   - 初回に Finder の画面で、NAS（など大きなディスク）のフォルダを選ぶ。その中に `Listening iOS` を作り、
+     ソースを写して、そこで組み立てる（Mac の空きを使わない）。選んだ場所は覚えておく。
+   - XcodeGen を入れ、Xcode でアプリを組み立てて `Listening iOS/Listening.ipa` を作り、Sideloadly を開きます。
 2. iPhone をケーブルでつなぎ、Sideloadly に `Listening.ipa` を入れて、Apple ID で **Start**。iPad も同じようにする。
 3. 初めてのときは、iPhone の「設定 → 一般 → VPNとデバイス管理」で自分の Apple ID を信頼し、
    「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにする（iOS が求めたとき）。

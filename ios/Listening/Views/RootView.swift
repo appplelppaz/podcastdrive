@@ -9,11 +9,12 @@ struct RootView: View {
     @State private var selection: LibraryItem.ID?
     @State private var path: [LibraryItem] = []
     @State private var showPlayer = false
+    @State private var columns: NavigationSplitViewVisibility = .all
 
     var body: some View {
         Group {
             if size == .regular {
-                NavigationSplitView {
+                NavigationSplitView(columnVisibility: $columns) {
                     LibraryView(selection: $selection, onPlay: play)
                         .navigationSplitViewColumnWidth(min: 340, ideal: 400, max: 460)
                 } detail: {
@@ -24,6 +25,7 @@ struct RootView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.night)
                     }
                 }
+                .navigationSplitViewStyle(.balanced)
             } else {
                 NavigationStack(path: $path) {
                     LibraryView(selection: nil, onPlay: play)

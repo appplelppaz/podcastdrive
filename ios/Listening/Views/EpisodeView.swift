@@ -25,6 +25,7 @@ struct EpisodeView: View {
                 .padding(.horizontal, 22)
                 .padding(.bottom, 48)
                 .frame(maxWidth: 760, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .background(Theme.night)
