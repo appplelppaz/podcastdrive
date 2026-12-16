@@ -32,8 +32,26 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: $showPlayer) { PlayerView() }
-        .onAppear {
+        .task {
+            await loadDemo()
             if selection == nil { selection = library.lastPlayedId ?? library.items.first?.id }
+        }
+    }
+
+    /// 画面の確認用（CI のシミュレーター）: 環境変数のフォルダの教材を取り込み、必要なら再生画面を開く
+    private func loadDemo() async {
+        let env = ProcessInfo.processInfo.environment
+        guard let dir = env["LISTENING_DEMO_DIR"] else { return }
+        if library.items.isEmpty {
+            let files = (try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: dir), includingPropertiesForKeys: nil)) ?? []
+            await library.importFiles(files)
+            library.importMessage = nil
+        }
+        if let first = library.items.first(where: { $0.title == env["LISTENING_DEMO_PLAY"] }) {
+            library.lastPlayedId = first.id
+            library.savePosition(first.id, Position(segIndex: 1, segId: nil, finished: false))
+            selection = first.id
+            if env["LISTENING_DEMO_PLAYER"] != nil { play(first, 1) }
         }
     }
 

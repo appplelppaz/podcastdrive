@@ -4,6 +4,11 @@ on:
   push:
     paths: ["ios/**", "app/material.js", "app/subtitle.js", ".github/workflows/ios.yml"]
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: Take screenshots in the simulator
+        type: boolean
+        default: true
 jobs:
   build:
     runs-on: macos-15
@@ -26,6 +31,38 @@ jobs:
           xcodebuild -project ios/Listening.xcodeproj -scheme Listening -destination "id=$UDID" -derivedDataPath build-test \
             CODE_SIGNING_ALLOWED=NO test 2>&1 | tee test.log | grep -E "error:|Test Case .*(passed|failed)|TEST (SUCCEEDED|FAILED)|XCTAssert" || true
           grep -q "TEST SUCCEEDED" test.log
+      - name: Screenshots in the simulator
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[shots]')
+        run: |
+          python3 ios/scripts/demo.py "$RUNNER_TEMP/demo"
+          xcodebuild -project ios/Listening.xcodeproj -scheme Listening -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO build -quiet
+          APP=build-sim/Build/Products/Debug-iphonesimulator/Listening.app
+          mkdir -p shots
+          for kind in iPhone iPad; do
+            UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; k=sys.argv[1]; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for key,v in sorted(d.items(), reverse=True) if 'iOS' in key for x in v if x['name'].startswith(k) and ('Pro' in x['name'] or k=='iPhone')))" $kind)
+            xcrun simctl boot "$UDID" || true
+            xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl ui "$UDID" appearance dark
+            xcrun simctl install "$UDID" "$APP"
+            export SIMCTL_CHILD_LISTENING_DEMO_DIR="$RUNNER_TEMP/demo" SIMCTL_CHILD_LISTENING_DEMO_PLAY="Unacceptable conduct at work"
+            xcrun simctl launch "$UDID" com.appplelppaz.listening; sleep 8
+            xcrun simctl io "$UDID" screenshot "shots/$kind-home.png"
+            xcrun simctl terminate "$UDID" com.appplelppaz.listening
+            SIMCTL_CHILD_LISTENING_DEMO_PLAYER=1 xcrun simctl launch "$UDID" com.appplelppaz.listening; sleep 4
+            xcrun simctl io "$UDID" screenshot "shots/$kind-player-original.png"; sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/$kind-player-notes.png"
+            xcrun simctl terminate "$UDID" com.appplelppaz.listening
+            xcrun simctl ui "$UDID" appearance light
+            xcrun simctl launch "$UDID" com.appplelppaz.listening; sleep 5
+            xcrun simctl io "$UDID" screenshot "shots/$kind-home-light.png"
+            xcrun simctl shutdown "$UDID"
+          done
+      - if: always() && hashFiles('shots/*.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
       - name: Make the .ipa
         run: |
           mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Listening.app Payload/
