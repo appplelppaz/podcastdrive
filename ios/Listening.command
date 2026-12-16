@@ -1,10 +1,10 @@
 #!/bin/bash
 # iOS アプリ Listening を組み立てて iPhone・iPad に入れる。ダブルクリックで使う。
 #
-# 組み立ての作業場所は NAS（またはほかの大きなディスク）のプロジェクト用フォルダにする（Mac の空きを使わない）。
-#   初回に Finder の画面でフォルダを選ぶ → その中に「Listening iOS」を作り、ソースを写して、そこで組み立てる。
-#   選んだ場所は覚えておく。変えるときは、このファイルを option キーを押しながら開くか、
-#   ~/Library/Application Support/ListeningStudio/ios-workdir を消す。
+# 組み立ての作業場所は NAS の「Claude」フォルダの中の、このプロジェクトのフォルダ（Mac の空きを使わない）:
+#   /Volumes/<NAS>/Claude/Listening/iOS   （ソースの写し・Xcode のプロジェクト・組み立ての途中のもの・Listening.ipa）
+#   NAS の Claude フォルダが見つからないときだけ、Finder の画面でフォルダを選ぶ（選んだ場所は覚えておく。
+#   変えるときは ~/Library/Application Support/ListeningStudio/ios-workdir を消す）。
 #
 # 1. ソース（ios/ と、共通の app/material.js・app/subtitle.js）を作業場所へ写す
 # 2. Xcode のプロジェクトを作る（XcodeGen。なければ Homebrew で入れる）
@@ -18,15 +18,20 @@ stop() { echo; echo "$1"; echo; read -r -p "Press Return to close." _; exit 1; }
 command -v xcodebuild >/dev/null || stop "Xcode is needed."
 command -v xcodegen >/dev/null || { command -v brew >/dev/null || stop "Homebrew is needed (https://brew.sh)."; brew install xcodegen || stop "Could not install XcodeGen."; }
 
-# 作業場所（NAS のフォルダ）
-BASE="$(cat "$CONF" 2>/dev/null)"
-if [ -z "$BASE" ] || [ ! -d "$BASE" ]; then
-  [ -n "$BASE" ] && echo "The project folder is not available: $BASE (is the NAS connected?)"
-  BASE="$(osascript -e 'POSIX path of (choose folder with prompt "Choose a folder on your NAS for the Listening iOS project")' 2>/dev/null)"
-  [ -n "$BASE" ] || stop "No folder was chosen."
-  mkdir -p "$(dirname "$CONF")" && printf '%s' "${BASE%/}" > "$CONF"
+# 作業場所: NAS の Claude フォルダ → このプロジェクトのフォルダ（Listening）→ iOS
+CLAUDE_DIR="$(ls -d /Volumes/*/Claude 2>/dev/null | head -1)"
+if [ -n "$CLAUDE_DIR" ]; then
+  BASE="$CLAUDE_DIR"
+else
+  BASE="$(cat "$CONF" 2>/dev/null)"
+  if [ -z "$BASE" ] || [ ! -d "$BASE" ]; then
+    echo "The NAS's Claude folder was not found. Is the NAS connected in Finder?"
+    BASE="$(osascript -e 'POSIX path of (choose folder with prompt "Choose the Claude folder on your NAS")' 2>/dev/null)"
+    [ -n "$BASE" ] || stop "No folder was chosen."
+    mkdir -p "$(dirname "$CONF")" && printf '%s' "${BASE%/}" > "$CONF"
+  fi
 fi
-WORK="${BASE%/}/Listening iOS"
+WORK="${BASE%/}/Listening/iOS"
 mkdir -p "$WORK" || stop "Could not make $WORK. Is the NAS connected and writable?"
 echo "Project folder: $WORK"
 

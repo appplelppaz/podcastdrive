@@ -27,6 +27,7 @@ docs/     デザインの計画
 初めてのときは、右クリック →「開く」で開いてください（インターネットから取ったファイルのため）。
 最初の起動のとき、音声合成（Kokoro）・文字起こし（Whisper）・辞書をこの Mac に入れます（数分、数 GB）。
 
+- Studio の作業中のファイル（文字起こし・声の途中のもの）は、NAS がつながっていれば `Claude/Listening/Studio/work` に置きます。
 - **Studio は Claude を呼びません。** 訳・語彙・解説は、Prompt の文を Claude に渡して作ってもらいます（Studio の中で待たされず、利用量も自分で調整できます）。
   決まりは `studio/guide.md`、作った後の確かめは `studio/validate.py`（形・時刻・訳のずれ）と `studio/review.py`（説明が足りない難しい語・易しすぎる説明・訳に混ざった原語）。どちらも Prompt の文に書いてあります。
 - **Level**（B1・B2・C1、既定 B2）は Prompt の文に入り、どこからを「難しい」とするかが変わります。
@@ -64,9 +65,10 @@ iPhone・iPad で使うアプリです。Web アプリと同じ使い方で、�
 ### iPhone・iPad に入れる
 
 1. Mac で `ios/Listening.command` をダブルクリックする（初回は右クリック →「開く」）。
-   - 初回に Finder の画面で、NAS（など大きなディスク）のフォルダを選ぶ。その中に `Listening iOS` を作り、
-     ソースを写して、そこで組み立てる（Mac の空きを使わない）。選んだ場所は覚えておく。
-   - XcodeGen を入れ、Xcode でアプリを組み立てて `Listening iOS/Listening.ipa` を作り、Sideloadly を開きます。
+   - NAS の `Claude` フォルダ（`/Volumes/<NAS>/Claude`）を自動で見つけ、その中のこのプロジェクトのフォルダ
+     `Claude/Listening/iOS` にソースを写して、そこで組み立てる（Mac の空きを使わない）。
+     見つからないときだけ Finder の画面で `Claude` フォルダを選ぶ。
+   - XcodeGen を入れ、Xcode でアプリを組み立てて `Claude/Listening/iOS/Listening.ipa` を作り、Sideloadly を開きます。
 2. iPhone をケーブルでつなぎ、Sideloadly に `Listening.ipa` を入れて、Apple ID で **Start**。iPad も同じようにする。
 3. 初めてのときは、iPhone の「設定 → 一般 → VPNとデバイス管理」で自分の Apple ID を信頼し、
    「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにする（iOS が求めたとき）。
