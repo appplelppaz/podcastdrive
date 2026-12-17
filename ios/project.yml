@@ -1,0 +1,115 @@
+# Xcode のプロジェクトは XcodeGen でこのファイルから作る（ios/build.command か CI が実行する）
+name: Listening
+options:
+  bundleIdPrefix: com.appplelppaz
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+targets:
+  Listening:
+    type: application
+    platform: iOS
+    sources:
+      - path: Listening
+      - path: Shared
+      # 教材の変換と字幕の照らし合わせは Web アプリと同じコードを使う（JavaScriptCore で動かす）
+      - path: ../app/material.js
+        buildPhase: resources
+      - path: ../app/subtitle.js
+        buildPhase: resources
+    info:
+      path: Listening/Info.plist
+      properties:
+        CFBundleDisplayName: Listening
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIBackgroundModes: [audio]
+        # ロック画面と Dynamic Island に「いまの文」を出す
+        NSSupportsLiveActivities: true
+        CFBundleLocalizations: [en, ja]
+        # Siri で「リスニング」と呼んでも通じるように
+        INAlternativeAppNames:
+          - INAlternativeAppName: リスニング
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # 「ファイル」アプリの「この iPhone 内 › Listening」と、Mac の Finder の「ファイル」に受け取りのフォルダを出す
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # 教材のファイルを「ファイル」アプリや共有から Listening で開けるようにする
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Listening material
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.json, org.w3.ttml, public.mpeg-4-audio, public.mp3, com.apple.m4a-audio]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.w3.ttml
+            UTTypeDescription: Timed Text
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [ttml]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.appplelppaz.listening
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    dependencies:
+      - target: ListeningWidgets
+  # ロック画面のライブアクティビティ・ホーム画面のウィジェット・コントロールセンターのボタン
+  ListeningWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ListeningWidgets
+      - path: Shared
+    info:
+      path: ListeningWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Listening
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.appplelppaz.listening.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Automatic
+        APPLICATION_EXTENSION_API_ONLY: YES
+  ListeningTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [ListeningTests]
+    dependencies:
+      - target: Listening
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.appplelppaz.listening.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  Listening:
+    build:
+      targets:
+        Listening: all
+    test:
+      targets: [ListeningTests]

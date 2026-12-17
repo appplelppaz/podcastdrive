@@ -33,6 +33,20 @@ HOME = os.path.expanduser("~")
 DATA = os.environ.get("STUDIO_DATA") or (os.path.join(HOME, "Library", "Application Support", "ListeningStudio")
                                           if platform.system() == "Darwin" else os.path.join(HOME, ".listening-studio"))
 CONFIG = os.path.join(DATA, "config.json")
+
+
+def work_dir():
+    """作業中のファイル（文字起こし・声のキャッシュ）の置き場所。NAS の Claude フォルダがあれば、
+    その中のこのプロジェクトのフォルダ（Claude/App_Development/podcastdrive/Studio）に置き、Mac の空きを使わない。"""
+    if os.environ.get("STUDIO_WORK"):
+        return os.environ["STUDIO_WORK"]
+    volumes = "/Volumes"
+    if os.path.isdir(volumes):
+        for v in sorted(os.listdir(volumes)):
+            claude = os.path.join(volumes, v, "Claude")
+            if os.path.isdir(claude) and os.access(claude, os.W_OK):
+                return os.path.join(claude, "App_Development", "podcastdrive", "Studio", "work")
+    return os.path.join(DATA, "work")
 MADE = os.path.join(DATA, "made.json")  # 作り終えた回の記録。できたファイルを Ready から動かしても、作り直さないため
 DEFAULTS = {"library": "", "ready": os.path.join(HOME, "Desktop", "Listening", "Ready"), "level": "B2",
             "voice": "jf_alpha"}
@@ -160,7 +174,7 @@ def worker():
                     state.update(step=s, done=done, total=total)
 
             engine, voices = voice_setup(cfg["voice"])
-            pipeline.make(ep, ep["out"], os.path.join(DATA, "work"), voices, engine,
+            pipeline.make(ep, ep["out"], work_dir(), voices, engine,
                           log=log, step=step, cancelled=lambda: state["stop"])
             mark_made(name)
             scan(cfg, force=True)
