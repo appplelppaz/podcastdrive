@@ -109,6 +109,7 @@ final class Player {
     }
 
     func close() {
+        LiveActivity.end()
         stop()
         savePosition()
         item = nil
@@ -247,6 +248,7 @@ final class Player {
                 segIndex = 0
                 rebuild(stage: 0)
                 finished = true
+                LiveActivity.end()
                 if let item { library?.savePosition(item.id, Position(segIndex: 0, segId: m.segments.first?.id, finished: true)) }
                 return false
             }
@@ -400,6 +402,13 @@ final class Player {
         ]
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+
+        let names = stageNames, k = stage
+        let group = step?.group ?? steps[..<min(stepIndex, steps.count)].last(where: { $0.kind != .pause })?.group
+        let note = group.map { PlayerView.join(seg.parts(in: $0)) } ?? (seg.translation ?? "")
+        LiveActivity.show(title: item.title, language: item.language, state: .init(
+            sentence: seg.original, note: note, stage: k < names.count ? names[k] : "Original",
+            index: segIndex + 1, count: m.segments.count, playing: playing))
     }
 
     private func setupRemoteCommands() {

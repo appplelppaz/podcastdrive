@@ -23,6 +23,21 @@ struct ListeningApp: App {
         nav.largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 34, weight: .bold, width: .expanded)]
         nav.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold, width: .expanded)]
         ListeningShortcuts.updateAppShortcutParameters()
+        // Siri・ショートカット・ウィジェットのボタンからの操作
+        ListeningCommands.handler = { command in
+            let p = AppModel.player
+            switch command {
+            case .resume: return p.resumeLast()
+            case .pause: p.pause()
+            case .toggle: if p.playing { p.pause() } else { return p.resumeLast() }
+            case .next: p.forward()
+            case .back: p.back()
+            case .repeatSentence:
+                p.restart()
+                if !p.playing { p.play() }
+            }
+            return true
+        }
     }
 
     var body: some Scene {
