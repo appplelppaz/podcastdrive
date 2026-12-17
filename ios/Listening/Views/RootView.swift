@@ -254,23 +254,21 @@ struct NowPlayingBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the player")
-                Button {
-                    loaded ? player.toggle() : onResume(c.item)
-                } label: {
-                    Image(systemName: loaded && player.playing ? "pause.fill" : "play.fill")
-                        .font(.title3).foregroundStyle(Theme.lamp)
-                        .contentTransition(.symbolEffect(.replace))
+                if loaded, player.playing {
+                    Image(systemName: "waveform").font(.body).foregroundStyle(Theme.dial)
+                        .symbolEffect(.variableColor.iterative, isActive: true)
                         .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(loaded && player.playing ? "Pause" : "Play")
-                if loaded {
-                    Button { player.forward() } label: {
-                        Image(systemName: "forward.fill").font(.title3).foregroundStyle(Theme.lamp).frame(width: 44, height: 44)
-                    }
-                    .accessibilityLabel("Next")
+                        .accessibilityHidden(true)
                 }
             }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+                // 帯の上でも左右のスワイプで次・前へ
+                guard loaded, abs(v.translation.width) > 50, abs(v.translation.width) > abs(v.translation.height) * 1.5 else { return }
+                v.translation.width < 0 ? player.forward() : player.back()
+            })
             .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
+            .frame(minHeight: 56)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(alignment: .bottom) {
                 ProgressRule(value: c.progress).padding(.horizontal, 16)

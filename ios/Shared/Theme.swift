@@ -1,19 +1,16 @@
 import SwiftUI
 import UIKit
 
-/// docs/design.md の色。夜の車のメーターの琥珀色の照明: 深い藍色の地に、いま読んでいる語だけが琥珀色に灯る。
+/// docs/design.md の色。iOS の標準の色に合わせ、ライト・ダークは端末の設定に従う。
+/// 強調は藍色（indigo）1色だけ: いま読んでいる語・いまの段階・進み具合。
 enum Theme {
-    static let night = dynamic(dark: 0x0D1830, light: 0xEEF2F7)   // 地
-    static let dial = dynamic(dark: 0xF5A524, light: 0x9A5800)    // 琥珀: いま読んでいる語・主な操作・進み具合
-    static let lamp = dynamic(dark: 0xF4ECDF, light: 0x13213B)    // 文字・読み終えた語
-    static let haze = dynamic(dark: 0x8291AB, light: 0x56637A)    // まだの語・補足
-    static let alarm = dynamic(dark: 0xFF8A70, light: 0xB3361F)   // 削除・エラー
-    static let rule = dynamic(dark: 0x22324F, light: 0xD5DCE7)
-    static let onDial = dynamic(dark: 0x0D1830, light: 0xFFFFFF)
-
-    private static func dynamic(dark: UInt32, light: UInt32) -> Color {
-        Color(UIColor { $0.userInterfaceStyle == .light ? UIColor(hex: light) : UIColor(hex: dark) })
-    }
+    static let night = Color(UIColor.systemBackground)        // 地
+    static let dial = Color(UIColor.systemIndigo)             // 強調: いま読んでいる語・いまの段階・進み具合
+    static let lamp = Color(UIColor.label)                    // 文字・読み終えた語
+    static let haze = Color(UIColor.secondaryLabel)           // まだの語・補足
+    static let alarm = Color(UIColor.systemRed)               // 削除・エラー
+    static let rule = Color(UIColor.tertiarySystemFill)       // 線・まだの進み具合
+    static let onDial = Color.white
 }
 
 extension UIColor {
@@ -23,14 +20,14 @@ extension UIColor {
     }
 }
 
-/// 書体: 題名・数字は横に広い SF（メーターの文字盤）、読む文は標準の幅（読みやすさ）
+/// 書体: iOS 標準の SF（日本語はヒラギノ）。横に広い字幅は使わない
 extension Font {
     static func display(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
-        .system(size: size, weight: weight).width(.expanded)
+        .system(size: size, weight: weight)
     }
 }
 
-/// 進み具合の細い線（聞いたところまで琥珀色）
+/// 進み具合の細い線（聞いたところまで強調色）
 struct ProgressRule: View {
     var value: Double
     var body: some View {

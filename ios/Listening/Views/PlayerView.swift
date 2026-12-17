@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// 再生画面: 上に段階（原文 → 訳 → 語彙 → 解説）、中央にいまの文と説明、下に文の位置と操作。
-/// 文の上で: タップ 一時停止・再開 / 左スワイプ 次の段階 / 右スワイプ 1つ戻る / 長押し 今の文を最初から。
+/// 再生画面: ボタンを置かず、文の上の指の動きだけで操る。
+/// タップ 一時停止・再開 / 左スワイプ 次の段階 / 右スワイプ 1つ戻る / 長押し 今の文を最初から / 下スワイプ 閉じる。
 /// 閉じても再生は続く（一覧の下の帯から戻れる）
 struct PlayerView: View {
     @Environment(Player.self) private var player
@@ -11,24 +11,25 @@ struct PlayerView: View {
     @Environment(\.verticalSizeClass) private var vsize
     @State private var scrub = 0.0
     @State private var scrubbing = false
+    @State private var flash: String?
+    @State private var flashID = 0
 
     private var big: Bool { size == .regular }
-    /// iPhone を横にしたとき（車のホルダーなど）: 文は左、操作は右
+    /// iPhone を横にしたとき（車のホルダーなど）
     private var wide: Bool { vsize == .compact }
 
     var body: some View {
-        Group {
-            if wide {
-                HStack(spacing: 0) {
-                    VStack(spacing: 0) { topBar; reading }
-                    transport.frame(width: 300).frame(maxHeight: .infinity, alignment: .bottom)
-                }
-            } else {
-                VStack(spacing: 0) { topBar; reading; transport }
+        VStack(spacing: 0) {
+            topBar
+            if !player.stageNames.isEmpty {
+                StageTrack(names: player.stageNames, current: player.stage, big: big) { k in player.go(player.segIndex, stage: k) }
             }
+            if let seg = player.segment { text(seg) } else { Spacer() }
+            footer
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.night.ignoresSafeArea())
+        .overlay { flashView }
         .sensoryFeedback(.selection, trigger: player.segIndex)
         .sensoryFeedback(.selection, trigger: player.stage)
         .sensoryFeedback(.impact(weight: .light), trigger: player.playing)
@@ -36,18 +37,11 @@ struct PlayerView: View {
         .onChange(of: player.segIndex, initial: true) { if !scrubbing { scrub = Double(player.segIndex) } }
     }
 
-    @ViewBuilder private var reading: some View {
-        if !player.stageNames.isEmpty {
-            StageTrack(names: player.stageNames, current: player.stage, big: big) { k in player.go(player.segIndex, stage: k) }
-        }
-        if let seg = player.segment { text(seg) } else { Spacer() }
-    }
-
     private var topBar: some View {
         HStack(spacing: 8) {
             Button { dismiss() } label: {
-                Image(systemName: "chevron.down").font(.system(size: big ? 24 : 19, weight: .semibold))
-                    .frame(width: 48, height: 48)
+                Image(systemName: "chevron.down").font(.system(size: big ? 22 : 18, weight: .semibold))
+                    .frame(width: 44, height: 44)
             }
             .foregroundStyle(Theme.haze)
             .accessibilityLabel("Close")
@@ -61,103 +55,126 @@ struct PlayerView: View {
                 Button { player.restart() } label: { Label("Restart sentence", systemImage: "arrow.counterclockwise") }
                 Button { player.go(0) } label: { Label("Restart episode", systemImage: "backward.end") }
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: big ? 22 : 18, weight: .semibold)).frame(width: 48, height: 48)
+                Image(systemName: "ellipsis.circle").font(.system(size: big ? 22 : 19)).frame(width: 44, height: 44)
             }
             .foregroundStyle(Theme.haze)
             .accessibilityLabel("More")
         }
-        .padding(.horizontal, big ? 24 : 8)
+        .padding(.horizontal, big ? 20 : 8)
     }
+
+    /// 読む幅: iPad では1行がおよそ40字に収まる幅にして、画面の中央に置く
+    private var column: CGFloat { big ? 760 : .infinity }
 
     private func text(_ seg: Segment) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: big ? 30 : 20) {
-                    SubtitleView(seg: seg, lang: player.material?.sourceLanguage, size: big ? 56 : wide ? 28 : 32)
-                        .id("top")
-                    spoken(seg)
+        GeometryReader { g in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: big ? 28 : 18) {
+                        SubtitleView(seg: seg, lang: player.material?.sourceLanguage, size: big ? 40 : wide ? 24 : 28)
+                            .id("top")
+                        spoken(seg)
+                    }
+                    .padding(.horizontal, big ? 40 : 22)
+                    .padding(.vertical, big ? 32 : 20)
+                    .frame(maxWidth: column, alignment: .leading)
+                    // 短い文は縦の中央、長い文は上から読める
+                    .frame(maxWidth: .infinity, minHeight: g.size.height, alignment: .center)
+                    .opacity(player.playing ? 1 : 0.55)
+                    .animation(.easeOut(duration: 0.2), value: player.playing)
                 }
-                .padding(.horizontal, big ? 56 : 22)
-                .padding(.vertical, big ? 40 : 24)
-                .frame(maxWidth: big ? 980 : .infinity, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: big ? .center : .leading)
-                .opacity(player.playing ? 1 : 0.6)
-                .animation(.easeOut(duration: 0.2), value: player.playing)
+                .scrollIndicators(.hidden)
+                .onChange(of: seg.id) { proxy.scrollTo("top", anchor: .top) }
             }
-            .scrollIndicators(.hidden)
-            .onChange(of: seg.id) { proxy.scrollTo("top", anchor: .top) }
         }
         .contentShape(Rectangle())
-        .onTapGesture { player.toggle() }
-        .onLongPressGesture(minimumDuration: 0.6) { player.restart() }
-        .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { v in
+        .onTapGesture { player.toggle(); show(player.playing ? "play.fill" : "pause.fill") }
+        .onLongPressGesture(minimumDuration: 0.6) { player.restart(); show("arrow.counterclockwise") }
+        .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
             let dx = v.translation.width, dy = v.translation.height
-            guard abs(dx) > 50, abs(dx) > abs(dy) * 1.5 else { return }
-            dx < 0 ? player.forward() : player.back()
+            if abs(dx) > 50, abs(dx) > abs(dy) * 1.5 {
+                if dx < 0 { player.forward(); show("chevron.right") } else { player.back(); show("chevron.left") }
+            } else if dy > 140, dy > abs(dx) * 2 {
+                dismiss()
+            }
         })
+        .accessibilityAction(named: "Play or pause") { player.toggle() }
         .accessibilityAction(named: "Next") { player.forward() }
         .accessibilityAction(named: "Back") { player.back() }
+        .accessibilityAction(named: "Restart sentence") { player.restart() }
     }
 
-    /// 下: 文の位置（ドラッグで好きな文へ）と、戻る・再生・次へ
-    private var transport: some View {
+    /// 下: 細い線で文の位置（ドラッグで好きな文へ）。止めているときだけ操作の案内を1行出す
+    private var footer: some View {
         let count = player.material?.segments.count ?? 1
-        return VStack(spacing: big ? 18 : 10) {
-            if let msg = player.message ?? (player.finished ? "Finished" : nil) {
-                Text(msg).font(.subheadline).foregroundStyle(Theme.haze)
-            }
+        return VStack(spacing: 8) {
             if count > 1 {
-                VStack(spacing: 2) {
-                    Slider(value: $scrub, in: 0...Double(count - 1), step: 1, onEditingChanged: { editing in
-                        scrubbing = editing
-                        if !editing, Int(scrub) != player.segIndex { player.go(Int(scrub)) }
-                    })
-                    .tint(Theme.dial)
-                    .accessibilityLabel("Sentence")
-                    .accessibilityValue("\(Int(scrub) + 1) of \(count)")
-                    HStack {
-                        Text("\(Int(scrub) + 1)")
-                        Spacer()
-                        Text("\(count)")
-                    }
-                    .font(.display(12, .semibold)).monospacedDigit().foregroundStyle(Theme.haze)
+                Slider(value: $scrub, in: 0...Double(count - 1), step: 1, onEditingChanged: { editing in
+                    scrubbing = editing
+                    if !editing, Int(scrub) != player.segIndex { player.go(Int(scrub)) }
+                })
+                .tint(Theme.lamp)
+                .controlSize(.mini)
+                .accessibilityLabel("Sentence")
+                .accessibilityValue("\(Int(scrub) + 1) of \(count)")
+                HStack {
+                    Text("\(Int(scrub) + 1)")
+                    Spacer()
+                    Text("\(count)")
+                }
+                .font(.caption2).monospacedDigit().foregroundStyle(Theme.haze)
+            }
+            Group {
+                if let msg = player.message ?? (player.finished ? "Finished" : nil) {
+                    Text(msg)
+                } else if !player.playing {
+                    Text("Tap to play. Swipe to move. Hold to repeat.")
+                } else {
+                    Text(" ")
                 }
             }
-            HStack(spacing: big ? 64 : wide ? 16 : 44) {
-                Button { player.back() } label: {
-                    Image(systemName: "backward.fill").font(.system(size: big ? 30 : 24)).frame(width: 60, height: 60)
-                }
-                .accessibilityLabel("Back")
-                Button { player.toggle() } label: {
-                    Image(systemName: player.playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: big ? 34 : 28, weight: .bold))
-                        .foregroundStyle(Theme.onDial)
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: big ? 92 : 76, height: big ? 92 : 76)
-                        .background(Theme.dial, in: Circle())
-                }
-                .accessibilityLabel(player.playing ? "Pause" : "Play")
-                Button { player.forward() } label: {
-                    Image(systemName: "forward.fill").font(.system(size: big ? 30 : 24)).frame(width: 60, height: 60)
-                }
-                .accessibilityLabel("Next")
-            }
-            .foregroundStyle(Theme.lamp)
+            .font(.footnote).foregroundStyle(Theme.haze)
+            .animation(.easeOut(duration: 0.2), value: player.playing)
         }
-        .padding(.horizontal, big ? 48 : wide ? 12 : 24)
-        .padding(.top, 12)
-        .padding(.bottom, big ? 28 : 8)
-        .frame(maxWidth: big ? 720 : .infinity)
+        .padding(.horizontal, big ? 40 : 22)
+        .padding(.top, 8)
+        .padding(.bottom, big ? 24 : 8)
+        .frame(maxWidth: big ? 760 : .infinity)
+    }
+
+    /// 指の動きに答える小さな印（中央に一瞬だけ出て消える）
+    @ViewBuilder private var flashView: some View {
+        if let flash {
+            Image(systemName: flash)
+                .font(.system(size: big ? 40 : 30, weight: .semibold))
+                .foregroundStyle(Theme.lamp)
+                .frame(width: big ? 96 : 76, height: big ? 96 : 76)
+                .background(.ultraThinMaterial, in: Circle())
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func show(_ symbol: String) {
+        flashID += 1
+        let id = flashID
+        withAnimation(.easeOut(duration: 0.12)) { flash = symbol }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(550))
+            if id == flashID { withAnimation(.easeIn(duration: 0.25)) { flash = nil } }
+        }
     }
 
     /// 訳・語彙・解説の読み上げ中（その前の間も）は、その項目の全文を原文の下に出す
     @ViewBuilder private func spoken(_ seg: Segment) -> some View {
         if let group = player.step?.group ?? lastGroup, !seg.parts(in: group).isEmpty {
             Text(Self.join(seg.parts(in: group)))
-                .font(.system(size: big ? 38 : 22, weight: .semibold))
+                .font(.system(size: big ? 28 : 20, weight: .regular))
+                .lineSpacing(big ? 6 : 4)
                 .foregroundStyle(Theme.lamp)
-                .padding(.leading, big ? 22 : 14)
-                .overlay(alignment: .leading) { Rectangle().fill(Theme.dial).frame(width: big ? 6 : 4) }
+                .padding(.leading, big ? 18 : 12)
+                .overlay(alignment: .leading) { Capsule().fill(Theme.dial).frame(width: 3) }
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -199,9 +216,9 @@ struct StageTrack: View {
             ForEach(Array(names.enumerated()), id: \.offset) { k, name in
                 Button { onSelect(k) } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Capsule().fill(k == current ? Theme.dial : k < current ? Theme.lamp.opacity(0.45) : Theme.rule)
-                            .frame(height: 4)
-                        Text(name).font(.display(big ? 13 : 11, .semibold))
+                        Capsule().fill(k == current ? Theme.dial : k < current ? Theme.haze.opacity(0.6) : Theme.rule)
+                            .frame(height: 3)
+                        Text(name).font(big ? .footnote.weight(.medium) : .caption.weight(.medium))
                             .foregroundStyle(k == current ? Theme.dial : Theme.haze)
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
@@ -212,9 +229,9 @@ struct StageTrack: View {
                 .accessibilityAddTraits(k == current ? .isSelected : [])
             }
         }
-        .padding(.horizontal, big ? 56 : 22)
+        .padding(.horizontal, big ? 40 : 22)
         .padding(.top, 4)
-        .frame(maxWidth: big ? 980 : .infinity)
+        .frame(maxWidth: big ? 760 : .infinity)
         .animation(.easeOut(duration: 0.2), value: current)
     }
 }
@@ -230,8 +247,8 @@ struct SubtitleView: View {
         let units = Scripts.shared.align(seg, lang: lang)
         TimelineView(.animation(paused: !player.playing)) { _ in
             Text(attributed(units, player.originalTime()))
-                .font(.system(size: size, weight: .bold))
-                .lineSpacing(size * 0.12)
+                .font(.system(size: size, weight: .semibold))
+                .lineSpacing(size * 0.15)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
