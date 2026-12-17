@@ -42,7 +42,7 @@ struct SettingsView: View {
                 Section {
                     Button("Reset", role: .destructive) { store.reset() }
                 } footer: {
-                    Text("Tap: pause. Swipe left: next. Swipe right: back. Hold: restart.")
+                    Text("On the sentence: tap to pause, swipe left for next, swipe right to go back, hold to restart.")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -58,7 +58,7 @@ struct SettingsView: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text(String(format: format, value.wrappedValue)).monospacedDigit().foregroundStyle(Theme.dial).fontWeight(.bold)
+                Text(String(format: format, value.wrappedValue)).font(.display(15, .semibold)).monospacedDigit().foregroundStyle(Theme.dial)
             }
             Slider(value: value, in: range, step: range.upperBound > 2 ? 0.1 : 0.05)
         }

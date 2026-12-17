@@ -23,6 +23,13 @@ extension UIColor {
     }
 }
 
+/// 書体: 題名・数字は横に広い SF（メーターの文字盤）、読む文は標準の幅（読みやすさ）
+extension Font {
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
+        .system(size: size, weight: weight).width(.expanded)
+    }
+}
+
 /// 進み具合の細い線（聞いたところまで琥珀色）
 struct ProgressRule: View {
     var value: Double
@@ -38,26 +45,31 @@ struct ProgressRule: View {
     }
 }
 
-/// 琥珀色の丸いボタン（主な操作）
-struct DialButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.bold))
-            .padding(.horizontal, 22)
-            .frame(minHeight: 46)
-            .background(Theme.dial, in: Capsule())
-            .foregroundStyle(Theme.onDial)
-            .opacity(configuration.isPressed ? 0.75 : 1)
-    }
-}
+/// 再生ボタンのまわりの輪が、そのエピソードの進み具合（メーターの針の代わり）
+struct GaugeButton: View {
+    var progress: Double
+    var playing = false
+    var size: CGFloat = 46
+    var label = "Play"
+    var action: () -> Void
 
-struct QuietButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.bold))
-            .padding(.horizontal, 14)
-            .frame(minHeight: 46)
-            .foregroundStyle(Theme.lamp)
-            .opacity(configuration.isPressed ? 0.6 : 1)
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().stroke(Theme.rule, lineWidth: 3)
+                Circle().trim(from: 0, to: max(0.001, min(1, progress)))
+                    .stroke(Theme.dial, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .font(.system(size: size * 0.34, weight: .bold))
+                    .foregroundStyle(Theme.dial)
+                    .contentTransition(.symbolEffect(.replace))
+                    .offset(x: playing ? 0 : size * 0.03)
+            }
+            .frame(width: size, height: size)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(playing ? "Pause" : label)
     }
 }

@@ -138,6 +138,18 @@ final class Player {
         if k > 0 { go(segIndex, stage: k - 1) } else if segIndex > 0 { go(segIndex - 1, stage: -1) } else { go(0) }
     }
 
+    /// 段階の名前（Original / Translation / Vocabulary / Grammar）
+    var stageNames: [String] {
+        Step.stages(steps).map { i in
+            switch steps[i].group {
+            case "translation": "Translation"
+            case "vocab": "Vocabulary"
+            case "grammar": "Grammar"
+            default: "Original"
+            }
+        }
+    }
+
     func next() { if let m = material, segIndex + 1 < m.segments.count { go(segIndex + 1) } }
     func previous() { go(max(0, segIndex - 1)) }
     func restart() { go(segIndex) }
@@ -158,7 +170,8 @@ final class Player {
         if !playing, material != nil { rebuild(stage: 0) }
     }
 
-    private var stage: Int {
+    /// いまの段階（0: 原文、続いて訳・語彙・解説の順。設定で切った項目や説明のない項目は含まない）
+    var stage: Int {
         let starts = Step.stages(steps)
         return starts.lastIndex(where: { $0 <= stepIndex }) ?? 0
     }
