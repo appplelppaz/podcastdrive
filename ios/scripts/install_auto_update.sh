@@ -3,9 +3,12 @@
 # 止めるとき:  launchctl bootout gui/$(id -u)/com.appplelppaz.listening.autoupdate
 set -eu
 LABEL=com.appplelppaz.listening.autoupdate
-SCRIPT=/Volumes/Data/Claude/App_Development/podcastdrive/repo/ios/scripts/auto_update.sh
+BASE="$HOME/Library/Application Support/ListeningAuto"
+SCRIPT="$BASE/auto_update.sh"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-mkdir -p "$HOME/Library/LaunchAgents"
+mkdir -p "$HOME/Library/LaunchAgents" "$BASE"
+# 台本は Mac の中に置く（裏で動く仕事は NAS を読めないため）。以後は動くたびに自分で最新にする
+cp "$(dirname "$0")/auto_update.sh" "$SCRIPT"
 cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -15,8 +18,8 @@ cat > "$PLIST" <<EOF
   <key>ProgramArguments</key><array><string>/bin/bash</string><string>$SCRIPT</string></array>
   <key>StartInterval</key><integer>21600</integer>
   <key>RunAtLoad</key><true/>
-  <key>StandardOutPath</key><string>$HOME/Library/Caches/ListeningAuto.launchd.log</string>
-  <key>StandardErrorPath</key><string>$HOME/Library/Caches/ListeningAuto.launchd.log</string>
+  <key>StandardOutPath</key><string>$BASE/launchd.log</string>
+  <key>StandardErrorPath</key><string>$BASE/launchd.log</string>
 </dict>
 </plist>
 EOF

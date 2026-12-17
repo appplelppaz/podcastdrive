@@ -90,7 +90,7 @@ iPhone・iPad 用に作り直したアプリです。Web アプリでできる�
 ### 自動で入れ直す（Mac）
 `ios/scripts/install_auto_update.sh` を一度動かすと、Mac が6時間ごと（とログインのとき）に `ios/scripts/auto_update.sh` を動かします。
 新しい変更があるか、前に入れてから3日たっていれば、Xcode に登録した Apple ID で署名して、つながっている iPhone・iPad（ケーブルか同じ Wi-Fi）に入れ直します。
-記録は NAS の `Claude/App_Development/podcastdrive/iOS/auto/auto.log`。Sideloadly の自動更新（auto-refresh）は切っておく（古い版で上書きされるため）。
+この仕事は Mac の中（`~/Library/Application Support/ListeningAuto`）に GitHub から写しを取って動きます（macOS は裏で動く仕事に NAS を読ませないため）。記録は同じ場所の `auto.log`。Sideloadly の自動更新（auto-refresh）は切っておく（古い版で上書きされるため）。
 
 - 無料の Apple ID で入れたアプリは、7日ごとに入れ直しが必要です（Sideloadly で同じ操作）。
   年額の Apple Developer Program に入ると1年使えます。
