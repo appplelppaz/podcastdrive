@@ -52,7 +52,8 @@ connected=$(jq -r '.result.devices[]
   | .hardwareProperties.udid' "$CACHE/devices.json" 2>/dev/null)
 devices=""
 for udid in $connected; do
-  read -r last_sha last_time < "$STATE/state-$udid" 2>/dev/null || { last_sha=""; last_time=0; }
+  last_sha=""; last_time=0
+  [ -f "$STATE/state-$udid" ] && read -r last_sha last_time < "$STATE/state-$udid"
   if [ "$FORCE" = 1 ] || [ "$head" != "$last_sha" ] || [ $((now - last_time)) -ge $MAX_AGE ]; then
     devices="$devices $udid"
   fi
