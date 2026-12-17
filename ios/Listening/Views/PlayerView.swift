@@ -66,6 +66,11 @@ struct PlayerView: View {
     /// 読む幅: iPad では1行がおよそ40字に収まる幅にして、画面の中央に置く
     private var column: CGFloat { big ? 760 : .infinity }
 
+    /// 原文を置く高さ。下に訳と説明が入る場所を残しつつ、上の余白を広げすぎない
+    private func topInset(_ height: CGFloat) -> CGFloat {
+        big ? min(max(height * 0.10, 40), 140) : wide ? 12 : min(max(height * 0.06, 16), 56)
+    }
+
     private func text(_ seg: Segment) -> some View {
         GeometryReader { g in
             ScrollViewReader { proxy in
@@ -76,10 +81,12 @@ struct PlayerView: View {
                         spoken(seg)
                     }
                     .padding(.horizontal, big ? 40 : 22)
-                    .padding(.vertical, big ? 32 : 20)
+                    // 原文の位置は固定: 画面の上から一定の高さ（iPad は約1割、iPhone は約6%）。
+                    // 訳・語彙・解説は原文の下に足されるだけで、原文は動かない
+                    .padding(.top, topInset(g.size.height))
+                    .padding(.bottom, big ? 32 : 20)
                     .frame(maxWidth: column, alignment: .leading)
-                    // 短い文は縦の中央、長い文は上から読める
-                    .frame(maxWidth: .infinity, minHeight: g.size.height, alignment: .center)
+                    .frame(maxWidth: .infinity, alignment: .top)
                     .opacity(player.playing ? 1 : 0.55)
                     .animation(.easeOut(duration: 0.2), value: player.playing)
                 }
