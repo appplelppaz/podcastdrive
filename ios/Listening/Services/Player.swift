@@ -307,7 +307,7 @@ final class Player {
         let start = min(max(0, from), ns.length)
         let rest = ns.substring(from: start)
         guard !rest.trimmingCharacters(in: .whitespaces).isEmpty else { return true }
-        let u = AVSpeechUtterance(string: rest)
+        let u = AVSpeechUtterance(string: Lang.base(lang) == "ja" ? Voices.speakable(rest) : rest)
         u.voice = Voices.voice(for: lang, chosen: s.voice)
         let base = AVSpeechUtteranceDefaultSpeechRate
         u.rate = min(AVSpeechUtteranceMaximumSpeechRate, max(AVSpeechUtteranceMinimumSpeechRate, base * Float(pow(rate, 0.8))))
@@ -456,18 +456,39 @@ final class SpeechEvents: NSObject, AVSpeechSynthesizerDelegate {
     }
 }
 
-/// 端末の声の選び方: 設定で選んだ声。なければその言語でいちばん品質の高い声（プレミアム → 拡張 → 標準）
+/// 端末の声の選び方: 設定で選んだ声。なければその言語でいちばん自然な声
+/// （プレミアム → 拡張 → 標準。機械的な Eloquence の声やおもしろ声は後ろに回す）
 enum Voices {
     static func all(_ lang: String) -> [AVSpeechSynthesisVoice] {
         AVSpeechSynthesisVoice.speechVoices()
             .filter { Lang.base($0.language) == lang }
-            .sorted { ($0.quality.rawValue, $1.name) > ($1.quality.rawValue, $0.name) }
+            .sorted { (rank($0), $1.name) > (rank($1), $0.name) }
+    }
+
+    /// 自然さの順位（大きいほど自然）
+    static func rank(_ v: AVSpeechSynthesisVoice) -> Int {
+        if isRobotic(v) { return 0 }
+        switch v.quality {
+        case .premium: return 3
+        case .enhanced: return 2
+        default: return 1
+        }
+    }
+
+    static func isRobotic(_ v: AVSpeechSynthesisVoice) -> Bool {
+        v.voiceTraits.contains(.isNoveltyVoice) || v.identifier.contains("eloquence")
     }
 
     static func voice(for lang: String?, chosen: String) -> AVSpeechSynthesisVoice? {
         let base = Lang.base(lang)
         if base == "ja", !chosen.isEmpty, let v = AVSpeechSynthesisVoice(identifier: chosen) { return v }
         return all(base).first ?? AVSpeechSynthesisVoice(language: Lang.locales[base] ?? lang)
+    }
+
+    /// 読み上げで引っかかる記号を、間（読点）に置き換える。文字の数は変えない（単語の強調の位置がずれないように）
+    static func speakable(_ text: String) -> String {
+        let pause: Set<Character> = ["/", "／", "→", "⇒", "｜", "|", "＝", "=", "※", "＊", "*", "#", "＃", "~", "＞", ">", "＜", "<"]
+        return String(text.map { pause.contains($0) ? "、" : $0 })
     }
 
     static func label(_ v: AVSpeechSynthesisVoice) -> String {

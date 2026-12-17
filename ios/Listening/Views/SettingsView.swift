@@ -4,7 +4,6 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(SettingsStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var tester = AVSpeechSynthesizer()
 
     var body: some View {
         @Bindable var store = store
@@ -24,15 +23,13 @@ struct SettingsView: View {
                     Toggle("Grammar", isOn: $store.value.grammar)
                 }
                 Section {
-                    Picker("Japanese", selection: $store.value.voice) {
-                        Text("Auto").tag("")
-                        ForEach(Voices.all("ja"), id: \.identifier) { Text(Voices.label($0)).tag($0.identifier) }
+                    NavigationLink {
+                        VoicePicker()
+                    } label: {
+                        LabeledContent("Japanese voice", value: currentVoice)
                     }
-                    Button("Test") { test() }
-                } header: {
-                    Text("Device voice")
                 } footer: {
-                    Text("Used for episodes added as .mp3, .json and .ttml. Add voices in Settings › Accessibility › Spoken Content.")
+                    Text("Used for episodes added as .mp3, .json and .ttml.")
                 }
                 Section("Device") {
                     Toggle("Repeat episode", isOn: $store.value.repeatEpisode)
@@ -64,10 +61,81 @@ struct SettingsView: View {
         }
     }
 
-    private func test() {
+    private var currentVoice: String {
+        store.value.voice.isEmpty ? "Auto" : (Voices.voice(for: "ja", chosen: store.value.voice).map(Voices.label) ?? "Auto")
+    }
+}
+
+/// 日本語の声を選ぶ画面。自然さの順に並べ、タップするとその声で試しに読む
+struct VoicePicker: View {
+    @Environment(SettingsStore.self) private var store
+    @State private var voices = Voices.all("ja")
+    @State private var tester = AVSpeechSynthesizer()
+    private let sample = "では、上司のどんな振る舞いが許されないものだと言えるでしょうか。"
+
+    var body: some View {
+        List {
+            if !voices.contains(where: { Voices.rank($0) >= 2 }) {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Get a natural voice").font(.headline)
+                        Text("Settings › Accessibility › Spoken Content › Voices › Japanese. Download a Premium or Enhanced voice.")
+                            .font(.subheadline).foregroundStyle(Theme.haze)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            Section {
+                row(title: "Auto", detail: Voices.all("ja").first.map(Voices.label), id: "")
+            }
+            group("Premium", voices.filter { Voices.rank($0) == 3 })
+            group("Enhanced", voices.filter { Voices.rank($0) == 2 })
+            group("Standard", voices.filter { Voices.rank($0) == 1 })
+            group("Robotic", voices.filter { Voices.rank($0) == 0 })
+        }
+        .scrollContentBackground(.hidden)
+        .background(Theme.night)
+        .navigationTitle("Japanese voice")
+        .navigationBarTitleDisplayMode(.inline)
+        .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in
+            voices = Voices.all("ja")
+        }
+        .onDisappear { tester.stopSpeaking(at: .immediate) }
+    }
+
+    @ViewBuilder private func group(_ title: String, _ list: [AVSpeechSynthesisVoice]) -> some View {
+        if !list.isEmpty {
+            Section(title) {
+                ForEach(list, id: \.identifier) { row(title: $0.name, detail: nil, id: $0.identifier) }
+            }
+        }
+    }
+
+    private func row(title: String, detail: String?, id: String) -> some View {
+        Button {
+            store.value.voice = id
+            play(id)
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(Theme.lamp)
+                    if let detail { Text(detail).font(.caption).foregroundStyle(Theme.haze) }
+                }
+                Spacer()
+                if store.value.voice == id {
+                    Image(systemName: "checkmark").foregroundStyle(Theme.dial)
+                } else {
+                    Image(systemName: "play.circle").foregroundStyle(Theme.haze)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+    }
+
+    private func play(_ id: String) {
         tester.stopSpeaking(at: .immediate)
-        let u = AVSpeechUtterance(string: "この声で、訳と解説を読み上げます。")
-        u.voice = Voices.voice(for: "ja", chosen: store.value.voice)
+        let u = AVSpeechUtterance(string: sample)
+        u.voice = Voices.voice(for: "ja", chosen: id)
         u.prefersAssistiveTechnologySettings = false
         tester.speak(u)
     }

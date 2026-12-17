@@ -170,4 +170,13 @@ final class ListeningTests: XCTestCase {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
     }
+
+    func testSpeakableKeepsLengthAndSoftensSymbols() {
+        let t = "counts as / conduct → 振る舞い"
+        let out = Voices.speakable(t)
+        XCTAssertEqual((out as NSString).length, (t as NSString).length)
+        XCTAssertFalse(out.contains("/"))
+        XCTAssertFalse(out.contains("→"))
+        XCTAssertTrue(out.hasSuffix("振る舞い"))
+    }
 }
