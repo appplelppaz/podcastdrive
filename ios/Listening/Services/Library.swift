@@ -10,6 +10,7 @@ final class Library {
         didSet { UserDefaults.standard.set(lastPlayedId, forKey: "lastPlayed") }
     }
     var importMessage: String?
+    @ObservationIgnored private var failed: Set<String> = []
     var importing = false
 
     private let root: URL
@@ -77,7 +78,48 @@ final class Library {
     /// 選んだファイルから教材を作る。同じ名前のファイルを1つの教材として組にする:
     ///   Studio で作ったもの  名前.listening.json ＋ 名前.listening.m4a（訳・解説の音声入り）
     ///   以前の形            名前.mp3 ＋ 名前.json（＋ 名前.ttml ＋ 名前.fix.json）
-    func importFiles(_ urls: [URL]) async {
+    /// 受け取りのフォルダ（Mac の Finder の「ファイル」や、iPhone の「ファイル」アプリの「この iPhone 内 › Listening」）。
+    /// ここに置いた教材は自動で取り込み、取り込んだファイルはフォルダから消す（中身はライブラリに入っている）。
+    /// JSON と音声がそろっていない組は、残りが届くまで待つ。
+    var inbox: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+
+    func importInbox() async {
+        guard !importing else { return }
+        let fm = FileManager.default
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey]
+        let files = (try? fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles)) ?? []
+        // コピーの途中のファイルは取り込まない（3秒以上変わっていないものだけ）
+        let ready = files.filter { u in
+            guard let v = try? u.resourceValues(forKeys: keys), v.isRegularFile == true, Self.kind(of: u.lastPathComponent) != nil else { return false }
+            return Date().timeIntervalSince(v.contentModificationDate ?? .distantPast) > 3
+        }
+        guard !ready.isEmpty else { return }
+        let used = await importFiles(ready, waitForPairs: true)
+        for u in used { try? fm.removeItem(at: u) }
+    }
+
+    /// 1つだけ開いたファイル（「ファイル」アプリや共有から）は受け取りのフォルダに置き、組がそろったら取り込む
+    func receive(_ url: URL) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let dest = inbox.appendingPathComponent(url.lastPathComponent)
+        if url.standardizedFileURL.path != dest.standardizedFileURL.path {
+            try? FileManager.default.removeItem(at: dest)
+            do { try FileManager.default.copyItem(at: url, to: dest) } catch {
+                importMessage = "\(url.lastPathComponent): could not be read"
+                return
+            }
+            try? FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: dest.path)
+        }
+        await importInbox()
+        if FileManager.default.fileExists(atPath: dest.path) {
+            importMessage = "Waiting for the other file of “\(Self.stem(of: url.lastPathComponent))”"
+        }
+    }
+
+    /// 取り込んだ教材のもとになったファイルを返す
+    @discardableResult
+    func importFiles(_ urls: [URL], waitForPairs: Bool = false) async -> [URL] {
         importing = true
         defer { importing = false }
         var groups: [String: [String: URL]] = [:]
@@ -92,21 +134,27 @@ final class Library {
         }
         // 名前が違っていても、JSON と音声が1つずつだけなら組にする
         let jsons = groups.filter { $0.value["json"] != nil }, audios = groups.filter { $0.value["audio"] != nil }
-        if jsons.count == 1, audios.count == 1, let j = jsons.first, j.value["audio"] == nil, let a = audios.first {
+        // 受け取りのフォルダでは名前が同じものだけ組にする（コピーの途中の別の回と組にしないように）
+        if !waitForPairs, jsons.count == 1, audios.count == 1, let j = jsons.first, j.value["audio"] == nil, let a = audios.first {
             groups[j.key]?["audio"] = a.value["audio"]
             if groups[j.key]?["ttml"] == nil { groups[j.key]?["ttml"] = a.value["ttml"] }
             groups[a.key] = nil
         }
+        var used: [URL] = []
         for (stem, g) in groups.sorted(by: { $0.key < $1.key }) {
+            if waitForPairs, (g["json"] ?? g["listening"]) == nil || g["audio"] == nil || failed.contains(stem) { continue }
             do {
                 let item = try add(stem: stem, files: g)
+                used += g.values
                 notes.append("Added “\(item.title)”")
             } catch {
                 notes.append("\(stem): \(error.localizedDescription)")
+                if waitForPairs { failed.insert(stem) }   // 受け取りのフォルダの失敗は、くり返し試さない
             }
         }
         reload()
-        importMessage = notes.joined(separator: "\n")
+        if !(waitForPairs && notes.isEmpty) { importMessage = notes.joined(separator: "\n") }
+        return used
     }
 
     static func kind(of name: String) -> String? {

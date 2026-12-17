@@ -8,23 +8,24 @@ struct PlayerView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var size
+    @Environment(\.verticalSizeClass) private var vsize
     @State private var scrub = 0.0
     @State private var scrubbing = false
 
     private var big: Bool { size == .regular }
+    /// iPhone を横にしたとき（車のホルダーなど）: 文は左、操作は右
+    private var wide: Bool { vsize == .compact }
 
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            if !player.stageNames.isEmpty { StageTrack(names: player.stageNames, current: player.stage, big: big) { k in
-                player.go(player.segIndex, stage: k)
-            } }
-            if let seg = player.segment {
-                text(seg)
+        Group {
+            if wide {
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) { topBar; reading }
+                    transport.frame(width: 300).frame(maxHeight: .infinity, alignment: .bottom)
+                }
             } else {
-                Spacer()
+                VStack(spacing: 0) { topBar; reading; transport }
             }
-            transport
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.night.ignoresSafeArea())
@@ -33,6 +34,13 @@ struct PlayerView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: player.playing)
         .onChange(of: settings.value) { player.settingsChanged() }
         .onChange(of: player.segIndex, initial: true) { if !scrubbing { scrub = Double(player.segIndex) } }
+    }
+
+    @ViewBuilder private var reading: some View {
+        if !player.stageNames.isEmpty {
+            StageTrack(names: player.stageNames, current: player.stage, big: big) { k in player.go(player.segIndex, stage: k) }
+        }
+        if let seg = player.segment { text(seg) } else { Spacer() }
     }
 
     private var topBar: some View {
@@ -65,7 +73,7 @@ struct PlayerView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: big ? 30 : 20) {
-                    SubtitleView(seg: seg, lang: player.material?.sourceLanguage, size: big ? 56 : 32)
+                    SubtitleView(seg: seg, lang: player.material?.sourceLanguage, size: big ? 56 : wide ? 28 : 32)
                         .id("top")
                     spoken(seg)
                 }
@@ -115,7 +123,7 @@ struct PlayerView: View {
                     .font(.display(12, .semibold)).monospacedDigit().foregroundStyle(Theme.haze)
                 }
             }
-            HStack(spacing: big ? 64 : 44) {
+            HStack(spacing: big ? 64 : wide ? 16 : 44) {
                 Button { player.back() } label: {
                     Image(systemName: "backward.fill").font(.system(size: big ? 30 : 24)).frame(width: 60, height: 60)
                 }
@@ -136,7 +144,7 @@ struct PlayerView: View {
             }
             .foregroundStyle(Theme.lamp)
         }
-        .padding(.horizontal, big ? 48 : 24)
+        .padding(.horizontal, big ? 48 : wide ? 12 : 24)
         .padding(.top, 12)
         .padding(.bottom, big ? 28 : 8)
         .frame(maxWidth: big ? 720 : .infinity)

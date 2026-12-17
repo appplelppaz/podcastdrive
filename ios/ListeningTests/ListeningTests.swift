@@ -93,6 +93,29 @@ final class ListeningTests: XCTestCase {
         XCTAssertNil(library.items.first { $0.id == item.id })
     }
 
+    /// 受け取りのフォルダ: 組がそろうまで待ち、そろったら取り込んでフォルダから消す
+    func testInboxWaitsForPairThenImports() async throws {
+        let library = Library(), fm = FileManager.default
+        let stem = "[Demo Radio] Inbox (20260102)"
+        func put(_ name: String, _ data: Data) throws -> URL {
+            let u = library.inbox.appendingPathComponent(name)
+            try data.write(to: u)
+            try fm.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: u.path)
+            return u
+        }
+        let json = try put(stem + ".json", Data(Self.json.replacingOccurrences(of: "Morning", with: "Inbox").utf8))
+        await library.importInbox()
+        XCTAssertTrue(fm.fileExists(atPath: json.path), "a JSON alone waits for its audio")
+        let wav = try put(stem + ".wav", Self.silence(5))
+        await library.importInbox()
+        library.reload()
+        XCTAssertFalse(fm.fileExists(atPath: json.path))
+        XCTAssertFalse(fm.fileExists(atPath: wav.path))
+        let items = library.items.filter { $0.title == "Inbox" }
+        XCTAssertFalse(items.isEmpty)
+        items.forEach(library.delete)
+    }
+
     /// Studio で作った教材（訳・解説の声が入った1つの音声）を流し、止めて、続きから流す
     func testPlaySpriteEpisode() async throws {
         let sprite = """

@@ -36,6 +36,10 @@ final class Player {
     @ObservationIgnored private var library: Library?
     @ObservationIgnored private var settings: SettingsStore?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var pausedByInterruption = false
+    @ObservationIgnored private lazy var artwork: MPMediaItemArtwork? = UIImage(named: "Artwork").map { img in
+        MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+    }
 
     init() {
         synth.delegate = speech
@@ -49,9 +53,23 @@ final class Player {
         setupRemoteCommands()
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            // 電話などで止められたら、その位置で止める（勝手に再開しない）
-            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
-            if type == .began { Task { @MainActor in self?.pause() } }
+            // 電話・ナビの案内・Siri などで止められたら、その位置で止める。
+            // 終わったときに iOS が「再開してよい」と言えば（ナビの案内の後など）、続きから再開する
+            let info = note.userInfo
+            let type = (info?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            let resume = ((info?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init)?
+                .contains(.shouldResume)) ?? false
+            Task { @MainActor in
+                guard let self else { return }
+                if type == .began {
+                    let was = self.playing
+                    self.pause()
+                    self.pausedByInterruption = was
+                } else if type == .ended {
+                    if resume, self.pausedByInterruption { self.play() }
+                    self.pausedByInterruption = false
+                }
+            }
         })
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             // イヤホンが外れたら止める
@@ -118,7 +136,18 @@ final class Player {
         Task { await run(t) }
     }
 
+    /// 続きから: 開いているエピソードがあれば再生、なければ最後に聞いたものを止めた文から（Siri・ショートカット用）
+    @discardableResult
+    func resumeLast() -> Bool {
+        if material != nil { play(); return true }
+        guard let library, let id = library.lastPlayedId, let item = library.items.first(where: { $0.id == id }) else { return false }
+        let done = library.position(id)?.finished ?? false
+        open(item, at: done ? 0 : nil)
+        return true
+    }
+
     func pause() {
+        pausedByInterruption = false
         guard playing else { return }
         halt()
         savePosition()
@@ -359,15 +388,18 @@ final class Player {
         UIApplication.shared.isIdleTimerDisabled = playing && s.keepAwake
     }
 
+    /// ロック画面・車の画面: 題名にいまの文、その下に訳（運転中にちらっと見て分かるように）
     private func updateNowPlaying() {
-        guard let item, let m = material else { return }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: "\(segIndex + 1)/\(m.segments.count) \(item.title)",
-            MPMediaItemPropertyArtist: item.channel.isEmpty ? "Listening" : item.channel,
-            MPMediaItemPropertyAlbumTitle: "Listening",
+        guard let item, let m = material, let seg = segment else { return }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: seg.original,
+            MPMediaItemPropertyArtist: (seg.translation?.isEmpty == false ? seg.translation : nil) ?? item.title,
+            MPMediaItemPropertyAlbumTitle: "\(item.title)  \(segIndex + 1)/\(m.segments.count)",
             MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
+        if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
     private func setupRemoteCommands() {

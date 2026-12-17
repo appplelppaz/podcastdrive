@@ -36,8 +36,21 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        # 「ファイル」アプリの「この iPhone 内 › Listening」と、Mac の Finder の「ファイル」に受け取りのフォルダを出す
         UIFileSharingEnabled: true
-        LSSupportsOpeningDocumentsInPlace: false
+        LSSupportsOpeningDocumentsInPlace: true
+        # 教材のファイルを「ファイル」アプリや共有から Listening で開けるようにする
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Listening material
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.json, org.w3.ttml, public.mpeg-4-audio, public.mp3, com.apple.m4a-audio]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.w3.ttml
+            UTTypeDescription: Timed Text
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification:
+              public.filename-extension: [ttml]
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:

@@ -127,7 +127,7 @@ struct LibraryView: View {
                 ContentUnavailableView {
                     Label("No episodes", systemImage: "waveform")
                 } description: {
-                    Text("Add a .listening.json with its audio.")
+                    Text("Add both .listening files, or copy them to Listening in the Files app.")
                 } actions: {
                     Button("Add") { importing = true }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                 }
