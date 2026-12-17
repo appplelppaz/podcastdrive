@@ -57,9 +57,10 @@ struct GaugeButton: View {
         Button(action: action) {
             ZStack {
                 Circle().stroke(Theme.rule, lineWidth: 3)
-                Circle().trim(from: 0, to: max(0.001, min(1, progress)))
+                Circle().trim(from: 0, to: min(1, progress))
                     .stroke(Theme.dial, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))
+                    .opacity(progress > 0 ? 1 : 0)
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.system(size: size * 0.34, weight: .bold))
                     .foregroundStyle(Theme.dial)
