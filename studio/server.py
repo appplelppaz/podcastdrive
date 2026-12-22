@@ -36,17 +36,15 @@ CONFIG = os.path.join(DATA, "config.json")
 
 
 def work_dir():
-    """作業中のファイル（文字起こし・声のキャッシュ）の置き場所。NAS の Claude フォルダがあれば、
-    その中のこのプロジェクトのフォルダ（Claude/App_Development/podcastdrive/Studio）に置き、Mac の空きを使わない。"""
+    """作業中のファイル（文字起こし・声のキャッシュ）の置き場所: デスクトップの Claude フォルダの中の、
+    このプロジェクトのフォルダ（~/Desktop/Claude/podcastdrive/Studio/work）。Mac 以外では DATA の中。"""
     if os.environ.get("STUDIO_WORK"):
         return os.environ["STUDIO_WORK"]
-    volumes = "/Volumes"
-    if os.path.isdir(volumes):
-        for v in sorted(os.listdir(volumes)):
-            claude = os.path.join(volumes, v, "Claude")
-            if os.path.isdir(claude) and os.access(claude, os.W_OK):
-                return os.path.join(claude, "App_Development", "podcastdrive", "Studio", "work")
+    if platform.system() == "Darwin":
+        return os.path.join(HOME, "Desktop", "Claude", "podcastdrive", "Studio", "work")
     return os.path.join(DATA, "work")
+
+
 MADE = os.path.join(DATA, "made.json")  # 作り終えた回の記録。できたファイルを Ready から動かしても、作り直さないため
 DEFAULTS = {"library": "", "ready": os.path.join(HOME, "Desktop", "Listening", "Ready"), "level": "B2",
             "voice": "jf_alpha"}

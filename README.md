@@ -27,7 +27,7 @@ docs/     デザインの計画
 初めてのときは、右クリック →「開く」で開いてください（インターネットから取ったファイルのため）。
 最初の起動のとき、音声合成（Kokoro）・文字起こし（Whisper）・辞書をこの Mac に入れます（数分、数 GB）。
 
-- Studio の作業中のファイル（文字起こし・声の途中のもの）は、NAS がつながっていれば `Claude/App_Development/podcastdrive/Studio/work` に置きます。
+- Studio の作業中のファイル（文字起こし・声の途中のもの）は、`~/Desktop/Claude/podcastdrive/Studio/work` に置きます。
 - **Studio は Claude を呼びません。** 訳・語彙・解説は、Prompt の文を Claude に渡して作ってもらいます（Studio の中で待たされず、利用量も自分で調整できます）。
   決まりは `studio/guide.md`、作った後の確かめは `studio/validate.py`（形・時刻・訳のずれ）と `studio/review.py`（説明が足りない難しい語・易しすぎる説明・訳に混ざった原語）。どちらも Prompt の文に書いてあります。
 - **Level**（B1・B2・C1、既定 B2）は Prompt の文に入り、どこからを「難しい」とするかが変わります。
@@ -79,10 +79,8 @@ iPhone・iPad 用に作り直したアプリです。Web アプリでできる�
 ### iPhone・iPad に入れる
 
 1. Mac で `ios/Listening.command` をダブルクリックする（初回は右クリック →「開く」）。
-   - NAS の `Claude` フォルダ（`/Volumes/<NAS>/Claude`）を自動で見つけ、その中のこのプロジェクトのフォルダ
-     `Claude/App_Development/podcastdrive/iOS` にソースを写して、そこで組み立てる（Mac の空きを使わない）。
-     見つからないときだけ Finder の画面で `Claude` フォルダを選ぶ。
-   - XcodeGen を入れ、Xcode でアプリを組み立てて `Claude/App_Development/podcastdrive/iOS/Listening.ipa` を作り、Sideloadly を開きます。
+   - デスクトップの `Claude` フォルダの中のこのプロジェクトのフォルダ `~/Desktop/Claude/podcastdrive/iOS` にソースを写して、そこで組み立てる。
+   - XcodeGen を入れ、Xcode でアプリを組み立てて `~/Desktop/Claude/podcastdrive/iOS/Listening.ipa` を作り、Sideloadly を開きます。
 2. iPhone をケーブルでつなぎ、Sideloadly に `Listening.ipa` を入れて、Apple ID で **Start**。iPad も同じようにする。
 3. 初めてのときは、iPhone の「設定 → 一般 → VPNとデバイス管理」で自分の Apple ID を信頼し、
    「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにする（iOS が求めたとき）。
@@ -90,7 +88,7 @@ iPhone・iPad 用に作り直したアプリです。Web アプリでできる�
 ### 自動で入れ直す（Mac）
 `ios/scripts/install_auto_update.sh` を一度動かすと、Mac が6時間ごと（とログインのとき）に `ios/scripts/auto_update.sh` を動かします。
 新しい変更があるか、前に入れてから3日たっていれば、Xcode に登録した Apple ID で署名して、つながっている iPhone・iPad（ケーブルか同じ Wi-Fi）に入れ直します。
-この仕事は Mac の中（`~/Library/Application Support/ListeningAuto`）に GitHub から写しを取って動きます（macOS は裏で動く仕事に NAS を読ませないため）。記録は同じ場所の `auto.log`。Sideloadly の自動更新（auto-refresh）は切っておく（古い版で上書きされるため）。
+この仕事は Mac の中（`~/Library/Application Support/ListeningAuto`）に GitHub から写しを取って動きます（macOS は裏で動く仕事にデスクトップを読ませないため）。記録は同じ場所の `auto.log`。Sideloadly の自動更新（auto-refresh）は切っておく（古い版で上書きされるため）。
 
 - 無料の Apple ID で入れたアプリは、7日ごとに入れ直しが必要です（Sideloadly で同じ操作）。
   年額の Apple Developer Program に入ると1年使えます。

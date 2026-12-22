@@ -7,7 +7,7 @@ BASE="$HOME/Library/Application Support/ListeningAuto"
 SCRIPT="$BASE/auto_update.sh"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 mkdir -p "$HOME/Library/LaunchAgents" "$BASE"
-# 台本は Mac の中に置く（裏で動く仕事は NAS を読めないため）。以後は動くたびに自分で最新にする
+# 台本は Mac の中に置く（裏で動く仕事はデスクトップを読めないため）。以後は動くたびに自分で最新にする
 cp "$(dirname "$0")/auto_update.sh" "$SCRIPT"
 cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

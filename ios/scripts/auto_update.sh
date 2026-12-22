@@ -2,7 +2,7 @@
 # Listening を iPhone・iPad に自動で入れ直す（Mac の launchd から6時間ごとと、ログインのときに動く）
 #
 # - Mac の中の写し（~/Library/Application Support/ListeningAuto/repo）を GitHub から最新にする
-#   （macOS は、裏で動く仕事に NAS などネットワークの場所を読ませないため、NAS は使わない）
+#   （macOS は、裏で動く仕事にデスクトップを読ませないため、Mac の Application Support の中で動く）
 # - 新しい変更があるか、前に入れてから3日たっていたら、Xcode に登録した Apple ID で署名して組み立てる
 #   （無料の Apple ID のアプリは7日で開かなくなるので、その前に入れ直す）
 # - つながっている iPhone・iPad（ケーブルか、同じ Wi-Fi）すべてに入れる
