@@ -1,0 +1,6 @@
+"Continue ${applicationName}" = "${applicationName}で続きを再生";
+"Resume ${applicationName}" = "${applicationName}を再開";
+"Play ${applicationName}" = "${applicationName}を再生";
+"Pause ${applicationName}" = "${applicationName}を一時停止";
+"Next in ${applicationName}" = "${applicationName}で次へ";
+"Repeat in ${applicationName}" = "${applicationName}でもう一度";

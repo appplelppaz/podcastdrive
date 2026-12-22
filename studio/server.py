@@ -33,6 +33,18 @@ HOME = os.path.expanduser("~")
 DATA = os.environ.get("STUDIO_DATA") or (os.path.join(HOME, "Library", "Application Support", "ListeningStudio")
                                           if platform.system() == "Darwin" else os.path.join(HOME, ".listening-studio"))
 CONFIG = os.path.join(DATA, "config.json")
+
+
+def work_dir():
+    """作業中のファイル（文字起こし・声のキャッシュ）の置き場所: デスクトップの Claude フォルダの中の、
+    このプロジェクトのフォルダ（~/Desktop/Claude/podcastdrive/Studio/work）。Mac 以外では DATA の中。"""
+    if os.environ.get("STUDIO_WORK"):
+        return os.environ["STUDIO_WORK"]
+    if platform.system() == "Darwin":
+        return os.path.join(HOME, "Desktop", "Claude", "podcastdrive", "Studio", "work")
+    return os.path.join(DATA, "work")
+
+
 MADE = os.path.join(DATA, "made.json")  # 作り終えた回の記録。できたファイルを Ready から動かしても、作り直さないため
 DEFAULTS = {"library": "", "ready": os.path.join(HOME, "Desktop", "Listening", "Ready"), "level": "B2",
             "voice": "jf_alpha"}
@@ -160,7 +172,7 @@ def worker():
                     state.update(step=s, done=done, total=total)
 
             engine, voices = voice_setup(cfg["voice"])
-            pipeline.make(ep, ep["out"], os.path.join(DATA, "work"), voices, engine,
+            pipeline.make(ep, ep["out"], work_dir(), voices, engine,
                           log=log, step=step, cancelled=lambda: state["stop"])
             mark_made(name)
             scan(cfg, force=True)
