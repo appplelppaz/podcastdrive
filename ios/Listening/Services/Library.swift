@@ -10,7 +10,11 @@ final class Library {
         didSet { UserDefaults.standard.set(lastPlayedId, forKey: "lastPlayed") }
     }
     var importMessage: String?
+    /// 教材ごとの再生位置（端末に保存。変わると一覧の進み具合もすぐ変わる）
+    private(set) var positions: [String: Position] = [:]
     @ObservationIgnored private var failed: Set<String> = []
+    /// 開いた教材（material.json）の読み込み結果。帯や一覧が描き直すたびにファイルを読み直さないように
+    @ObservationIgnored private var cache: [String: Material] = [:]
     var importing = false
 
     private let root: URL
@@ -20,6 +24,11 @@ final class Library {
             .appendingPathComponent("Library", isDirectory: true)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         lastPlayedId = UserDefaults.standard.string(forKey: "lastPlayed")
+        for (key, value) in UserDefaults.standard.dictionaryRepresentation() where key.hasPrefix("pos.") {
+            if let data = value as? Data, let p = try? JSONDecoder().decode(Position.self, from: data) {
+                positions[String(key.dropFirst(4))] = p
+            }
+        }
         reload()
     }
 
@@ -35,12 +44,18 @@ final class Library {
     func audioURL(_ item: LibraryItem) -> URL { folder(item.id).appendingPathComponent(item.audioFile) }
 
     func material(_ item: LibraryItem) -> Material? {
-        guard let data = try? Data(contentsOf: folder(item.id).appendingPathComponent("material.json")) else { return nil }
-        return try? JSONDecoder().decode(Material.self, from: data)
+        if let hit = cache[item.id] { return hit }
+        guard let data = try? Data(contentsOf: folder(item.id).appendingPathComponent("material.json")),
+              let m = try? JSONDecoder().decode(Material.self, from: data) else { return nil }
+        if cache.count >= 4 { cache.removeAll() }
+        cache[item.id] = m
+        return m
     }
 
     func delete(_ item: LibraryItem) {
         try? FileManager.default.removeItem(at: folder(item.id))
+        cache[item.id] = nil
+        positions[item.id] = nil
         UserDefaults.standard.removeObject(forKey: "pos." + item.id)
         if lastPlayedId == item.id { lastPlayedId = nil }
         reload()
@@ -48,12 +63,11 @@ final class Library {
 
     // MARK: 再生位置
 
-    func position(_ id: String) -> Position? {
-        guard let data = UserDefaults.standard.data(forKey: "pos." + id) else { return nil }
-        return try? JSONDecoder().decode(Position.self, from: data)
-    }
+    func position(_ id: String) -> Position? { positions[id] }
 
     func savePosition(_ id: String, _ pos: Position) {
+        guard positions[id] != pos else { return }
+        positions[id] = pos
         if let data = try? JSONEncoder().encode(pos) { UserDefaults.standard.set(data, forKey: "pos." + id) }
     }
 
@@ -70,7 +84,7 @@ final class Library {
     func resumeIndex(_ item: LibraryItem, _ material: Material) -> Int {
         guard let p = position(item.id), !p.finished else { return 0 }
         if let id = p.segId, let i = material.segments.firstIndex(where: { $0.id == id }) { return i }
-        return min(p.segIndex, material.segments.count - 1)
+        return max(0, min(p.segIndex, material.segments.count - 1))
     }
 
     // MARK: 取り込み
@@ -100,6 +114,11 @@ final class Library {
 
     /// 1つだけ開いたファイル（「ファイル」アプリや共有から）は受け取りのフォルダに置き、組がそろったら取り込む
     func receive(_ url: URL) async {
+        // 教材のファイル（拡張子で見分ける）だけを受け取る。「..」のような名前で受け取りのフォルダの外を消さないように
+        guard Self.kind(of: url.lastPathComponent) != nil else {
+            importMessage = "\(url.lastPathComponent): skipped"
+            return
+        }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let dest = inbox.appendingPathComponent(url.lastPathComponent)
@@ -141,18 +160,21 @@ final class Library {
             groups[a.key] = nil
         }
         var used: [URL] = []
+        var added = false
         for (stem, g) in groups.sorted(by: { $0.key < $1.key }) {
             if waitForPairs, (g["json"] ?? g["listening"]) == nil || g["audio"] == nil || failed.contains(stem) { continue }
             do {
                 let item = try add(stem: stem, files: g)
                 used += g.values
+                added = true
                 notes.append("Added “\(item.title)”")
             } catch {
                 notes.append("\(stem): \(error.localizedDescription)")
                 if waitForPairs { failed.insert(stem) }   // 受け取りのフォルダの失敗は、くり返し試さない
             }
         }
-        reload()
+        // 受け取りのフォルダは数秒ごとに見るので、何も取り込まなかったときは一覧を読み直さない
+        if added || !waitForPairs { reload() }
         if !(waitForPairs && notes.isEmpty) { importMessage = notes.joined(separator: "\n") }
         return used
     }
@@ -174,13 +196,27 @@ final class Library {
     }
 
     enum ImportError: LocalizedError {
-        case needAudio, needJson
+        case needAudio, needJson, empty
         var errorDescription: String? {
             switch self {
             case .needAudio: "add its audio too"
             case .needJson: "add its .json too"
+            case .empty: "no sentences"
             }
         }
+    }
+
+    /// 教材のフォルダ名。教材のファイルに書かれた ID は信用せず、英数字と - _ だけにする（「../」でライブラリの外を消さないように）
+    static func safeID(_ raw: String?) -> String {
+        let ok = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+        let cleaned = String((raw ?? "").map { ok.contains($0) ? $0 : "-" }.prefix(100))
+        return cleaned.contains(where: { $0 != "-" }) ? cleaned : UUID().uuidString
+    }
+
+    private func copy(_ url: URL, to dest: URL) throws {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        try FileManager.default.copyItem(at: url, to: dest)
     }
 
     private func read(_ url: URL) throws -> Data {
@@ -203,15 +239,18 @@ final class Library {
             throw ImportError.needJson
         }
         // Studio の音声（訳・解説入り）でない音声と組にしたときは、元の音声＋端末の声で読む
+        guard !material.segments.isEmpty else { throw ImportError.empty }
         let isSpriteAudio = audio.lastPathComponent.lowercased().contains(".listening.")
         if material.isSprite && !isSpriteAudio { material.audio = nil }
 
-        let id = material.materialId ?? UUID().uuidString
+        let id = Self.safeID(material.materialId)
         let dir = folder(id)
         try? FileManager.default.removeItem(at: dir)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        cache[id] = nil
         let audioName = "audio." + audio.pathExtension.lowercased()
-        try read(audio).write(to: dir.appendingPathComponent(audioName))
+        // 音声は大きい（数十〜数百 MB）ので、メモリに読み込まずにそのままコピーする
+        try copy(audio, to: dir.appendingPathComponent(audioName))
         try JSONEncoder().encode(material).write(to: dir.appendingPathComponent("material.json"))
         let item = LibraryItem(
             id: id, title: material.episode ?? material.title ?? stem, channel: material.channel ?? "",

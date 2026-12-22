@@ -171,6 +171,65 @@ final class ListeningTests: XCTestCase {
         }
     }
 
+    /// 教材のファイルに書かれた ID に「../」があっても、ライブラリの外にフォルダを作らない・消さない
+    func testUnsafeMaterialIdStaysInsideLibrary() async throws {
+        XCTAssertEqual(Library.safeID("abc-123_X"), "abc-123_X")
+        for bad in ["..", "../../Documents", "/etc", "", nil] {
+            let id = Library.safeID(bad)
+            XCTAssertFalse(id.contains("/") || id.contains("."), id)
+            XCTAssertFalse(id.isEmpty)
+        }
+        let library = Library()
+        let json = """
+        {"materialId": "../../escape", "title": "Escape", "sourceLanguage": "en",
+         "segments": [{"id": "s001", "begin": 0.5, "end": 1.0, "clip": {"begin": 0.5, "end": 1.0}, "original": "One.",
+           "parts": [{"type": "original", "role": "first"}]}],
+         "audio": {"mode": "sprite", "clips": {"orig:s001": {"start": 0.5, "end": 1.0}}}}
+        """
+        await library.importFiles([try write("Escape.listening.json", Data(json.utf8)), try write("Escape.listening.wav", Self.silence(2))])
+        let item = try XCTUnwrap(library.items.first { $0.id.contains("escape") })
+        XCTAssertEqual(library.folder(item.id).deletingLastPathComponent().standardizedFileURL,
+                       library.folder("x").deletingLastPathComponent().standardizedFileURL)
+        library.delete(item)
+    }
+
+    /// 文が1つもない教材は取り込まない（開くと落ちないように）
+    func testEmptyMaterialIsRejected() async throws {
+        let library = Library(), before = library.items.count
+        let empty = #"{"materialId": "empty-1", "segments": [], "audio": {"mode": "sprite", "clips": {}}}"#
+        await library.importFiles([try write("Empty.listening.json", Data(empty.utf8)), try write("Empty.listening.wav", Self.silence(1))])
+        XCTAssertEqual(library.items.count, before)
+        XCTAssertTrue(library.importMessage?.contains("no sentences") ?? false, library.importMessage ?? "")
+    }
+
+    /// 再生位置は保存され、次に起動したときも読める
+    func testPositionsPersist() {
+        let library = Library(), id = "pos-test"
+        library.savePosition(id, Position(segIndex: 3, segId: "s004", finished: false))
+        XCTAssertEqual(library.position(id)?.segIndex, 3)
+        XCTAssertEqual(Library().position(id)?.segId, "s004")
+        UserDefaults.standard.removeObject(forKey: "pos." + id)
+    }
+
+    /// 止めた前の読み上げの「終わった」が後から届いても、いまの読み上げを終わらせない
+    func testStaleSpeechEventIsIgnored() async throws {
+        let events = SpeechEvents(), synth = AVSpeechSynthesizer()
+        let old = AVSpeechUtterance(string: "古い"), now = AVSpeechUtterance(string: "いま")
+        var done = 0, words: [Int] = []
+        events.onWord = { words.append($0) }
+        events.begin(now) { done += 1 }
+        events.speechSynthesizer(synth, didCancel: old)
+        events.speechSynthesizer(synth, willSpeakRangeOfSpeechString: NSRange(location: 5, length: 1), utterance: old)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(done, 0)
+        XCTAssertEqual(words, [])
+        events.speechSynthesizer(synth, willSpeakRangeOfSpeechString: NSRange(location: 1, length: 1), utterance: now)
+        events.speechSynthesizer(synth, didFinish: now)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(done, 1)
+        XCTAssertEqual(words, [1])
+    }
+
     func testSpeakableKeepsLengthAndSoftensSymbols() {
         let t = "counts as / conduct → 振る舞い"
         let out = Voices.speakable(t)

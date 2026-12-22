@@ -237,7 +237,9 @@ struct NowPlayingBar: View {
         }
         guard let id = library.lastPlayedId, let item = library.items.first(where: { $0.id == id }),
               let pos = library.position(id), !pos.finished, let m = library.material(item) else { return nil }
-        return (item, m.segments[library.resumeIndex(item, m)].original, library.progress(item))
+        let i = library.resumeIndex(item, m)
+        guard m.segments.indices.contains(i) else { return nil }
+        return (item, m.segments[i].original, library.progress(item))
     }
 
     var body: some View {

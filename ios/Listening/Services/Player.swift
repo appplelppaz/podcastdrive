@@ -43,7 +43,10 @@ final class Player {
 
     init() {
         synth.delegate = speech
-        speech.onWord = { [weak self] loc in self?.speechAt = (self?.speechFrom ?? 0) + loc }
+        speech.onWord = { [weak self] loc in
+            guard let self else { return }
+            self.speechAt = self.speechFrom + loc
+        }
     }
 
     func attach(library: Library, settings: SettingsStore) {
@@ -84,7 +87,7 @@ final class Player {
 
     func open(_ item: LibraryItem, at index: Int? = nil) {
         stop()
-        guard let library, let material = library.material(item) else {
+        guard let library, let material = library.material(item), !material.segments.isEmpty else {
             message = "Could not open this episode"
             return
         }
@@ -279,9 +282,14 @@ final class Player {
         }
     }
 
+    /// 間をあける。止めたら（token が変わったら）すぐ抜ける
     private func wait(_ seconds: Double, token t: Int) async -> Bool {
         let end = Date().addingTimeInterval(seconds)
-        while t == token, Date() < end { try? await Task.sleep(nanoseconds: 30_000_000) }
+        while t == token {
+            let left = end.timeIntervalSinceNow
+            if left <= 0 { break }
+            try? await Task.sleep(nanoseconds: UInt64(min(left, 0.05) * 1_000_000_000))
+        }
         return true
     }
 
@@ -315,7 +323,8 @@ final class Player {
         speechFrom = start
         speechAt = start
         return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
-            speech.finish = { c.resume(returning: true) }
+            // この読み上げの知らせだけを受け取る（止めた前の読み上げの「終わった」が後から届いても、次の読み上げを飛ばさない）
+            speech.begin(u) { c.resume(returning: true) }
             synth.speak(u)
         }
     }
@@ -432,27 +441,47 @@ final class Player {
     }
 }
 
-/// 端末の声の読み上げの知らせ（終わり・止めた・いま読んでいる語の位置）
+/// 端末の声の読み上げの知らせ（終わり・止めた・いま読んでいる語の位置）。
+/// 知らせは少し遅れて届くので、いま読んでいる1つ（current）の知らせだけを使う
 final class SpeechEvents: NSObject, AVSpeechSynthesizerDelegate {
-    var finish: (() -> Void)?
+    private var current: ObjectIdentifier?
+    private var finish: (() -> Void)?
     var onWord: ((Int) -> Void)?
 
+    @MainActor func begin(_ u: AVSpeechUtterance, finish: @escaping () -> Void) {
+        finishNow()
+        current = ObjectIdentifier(u)
+        self.finish = finish
+    }
+
     @MainActor func finishNow() {
+        current = nil
         let f = finish
         finish = nil
         f?()
     }
 
+    @MainActor func ended(_ id: ObjectIdentifier) {
+        if id == current { finishNow() }
+    }
+
+    @MainActor func word(_ id: ObjectIdentifier, _ location: Int) {
+        if id == current { onWord?(location) }
+    }
+
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
-        Task { @MainActor in self.finishNow() }
+        let id = ObjectIdentifier(u)
+        Task { @MainActor in self.ended(id) }
     }
 
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) {
-        Task { @MainActor in self.finishNow() }
+        let id = ObjectIdentifier(u)
+        Task { @MainActor in self.ended(id) }
     }
 
     func speechSynthesizer(_ s: AVSpeechSynthesizer, willSpeakRangeOfSpeechString r: NSRange, utterance u: AVSpeechUtterance) {
-        Task { @MainActor in self.onWord?(r.location) }
+        let id = ObjectIdentifier(u), loc = r.location
+        Task { @MainActor in self.word(id, loc) }
     }
 }
 

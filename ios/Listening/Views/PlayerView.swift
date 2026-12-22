@@ -252,7 +252,10 @@ struct SubtitleView: View {
 
     var body: some View {
         let units = Scripts.shared.align(seg, lang: lang)
-        TimelineView(.animation(paused: !player.playing)) { _ in
+        // 単語の強調は、元の音声を流している間だけ 1秒に30回描き直す（訳の読み上げ中や止めているときは描き直さない。
+        // 120Hz の画面でも電池を使いすぎないように）
+        let live = units != nil && player.playing && player.step?.kind == .original
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !live)) { _ in
             Text(attributed(units, player.originalTime()))
                 .font(.system(size: size, weight: .semibold))
                 .lineSpacing(size * 0.15)

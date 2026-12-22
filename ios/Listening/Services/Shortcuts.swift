@@ -14,5 +14,5 @@ struct ListeningShortcuts: AppShortcutsProvider {
                     shortTitle: "Repeat sentence", systemImageName: "arrow.counterclockwise")
     }
 
-    static let shortcutTileColor: ShortcutTileColor = .orange
+    static let shortcutTileColor: ShortcutTileColor = .purple
 }
