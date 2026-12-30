@@ -24,6 +24,10 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIBackgroundModes: [audio]
+        # Ghost Run（ランニングのアプリ）から続きを再生する: listening-run://play
+        CFBundleURLTypes:
+          - CFBundleURLName: com.appplelppaz.listening.run
+            CFBundleURLSchemes: [listening-run]
         # ロック画面と Dynamic Island に「いまの文」を出す
         NSSupportsLiveActivities: true
         CFBundleLocalizations: [en, ja]
@@ -59,6 +63,11 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [ttml]
         ITSAppUsesNonExemptEncryption: false
+    # Ghost Run にいまの文を渡す場所
+    entitlements:
+      path: Listening/Listening.entitlements
+      properties:
+        com.apple.security.application-groups: [group.jp.localstudy.runlink]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.appplelppaz.listening

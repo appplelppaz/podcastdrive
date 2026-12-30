@@ -45,7 +45,9 @@ struct ListeningApp: App {
                 .environment(AppModel.player)
                 .tint(Theme.dial)
                 // 「ファイル」アプリや共有から開いた教材
-                .onOpenURL { url in Task { await AppModel.library.receive(url) } }
+                .onOpenURL { url in
+                    if url.scheme == "listening-run" { playForRun() } else { Task { await AppModel.library.receive(url) } }
+                }
                 // 受け取りのフォルダ: 前に出ている間、数秒ごとに見る（Mac の Finder からのコピーが終わったら取り込む）
                 .task(id: phase) {
                     guard phase == .active else { return }
@@ -54,6 +56,16 @@ struct ListeningApp: App {
                         try? await Task.sleep(for: .seconds(4))
                     }
                 }
+        }
+    }
+
+    /// Ghost Run から開かれたとき: 続きを流し始めたら、ランの画面に戻る。
+    /// 流せる教材がないときは、選べるようにこのまま残る
+    private func playForRun() {
+        guard AppModel.player.resumeLast() else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            if AppModel.player.playing, let back = URL(string: "ghostrun://") { await UIApplication.shared.open(back) }
         }
     }
 }

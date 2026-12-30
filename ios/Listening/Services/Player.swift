@@ -54,6 +54,7 @@ final class Player {
         self.library = library
         self.settings = settings
         setupRemoteCommands()
+        setupRunLink()
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             // 電話・ナビの案内・Siri などで止められたら、その位置で止める。
@@ -119,6 +120,7 @@ final class Player {
         material = nil
         audio = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        RunLink.publish(.init(), from: .listening)
     }
 
     func play() {
@@ -418,6 +420,24 @@ final class Player {
         LiveActivity.show(title: item.title, language: item.language, state: .init(
             sentence: seg.original, note: note, stage: k < names.count ? names[k] : "Original",
             index: segIndex + 1, count: m.segments.count, playing: playing))
+        RunLink.publish(.init(
+            title: item.title, detail: item.channel, playing: playing, sentence: seg.original, translation: seg.translation,
+            stage: k < names.count ? names[k] : "Original", note: note, index: segIndex + 1, count: m.segments.count), from: .listening)
+    }
+
+    /// Ghost Run（ランニングのアプリ）からの操作
+    private func setupRunLink() {
+        RunLink.onCommand(to: .listening) { [weak self] c in
+            guard let self else { return }
+            switch c {
+            case .play: self.resumeLast()
+            case .pause: self.pause()
+            case .next: self.next()
+            case .back: self.previous()
+            case .again: self.restart()
+            case .ping: self.updateNowPlaying()
+            }
+        }
     }
 
     private func setupRemoteCommands() {
