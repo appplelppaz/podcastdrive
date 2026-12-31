@@ -1,15 +1,19 @@
 import Foundation
+import notify
+import Security
 
 // Ghost Run と、音を鳴らすアプリ（Listening・Musicsense）をつなぐ。
 // 同じファイルを3つのアプリに置いている。変えるときは3つとも同じにする（元は ghost-run/Link/RunLink.swift）。
 //
-// - 鳴らすアプリは、いまの字幕や楽譜を App Group に書き、変わったことを知らせる
+// - 鳴らすアプリは、いまの字幕や楽譜を共有のキーチェーンに置き、変わったことを知らせる
+//   （App Group は App ID ごとに Apple の画面での割り当てが要り、キーチェーンの共有は同じチームなら要らない）
+// - 楽譜の中の位置はよく変わるので、キーチェーンに書かず、通知に付く64ビットの値で渡す
 // - Ghost Run は、再生・一時停止などの合図を送る
 // - 止まっているアプリは iOS に眠らされて合図が届かないので、そのときは URL で開いて起こす
 
 @MainActor
 enum RunLink {
-    static let group = "group.jp.localstudy.runlink"
+    private static let group = "88PR8N558R.jp.localstudy.runlink"
 
     enum Source: String, CaseIterable, Codable {
         case listening, musicsense
@@ -47,27 +51,97 @@ enum RunLink {
         var cursor: Double
     }
 
-    static var container: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+    // MARK: 置き場所
+
+    private static func item(_ name: String) -> [CFString: Any] {
+        let kind = name.contains(".image.") ? ".images" : ""
+        return [kSecClass: kSecClassGenericPassword, kSecAttrAccessGroup: group, kSecAttrService: "jp.localstudy.runlink" + kind, kSecAttrAccount: name]
     }
 
-    static func imageURL(_ source: Source, _ folder: String, _ index: Int) -> URL? {
-        container?.appendingPathComponent("\(source.rawValue)-scores/\(folder)/\(index).png")
+    @discardableResult
+    private static func write(_ data: Data, _ name: String) -> Bool {
+        // 画面をロックして走っている間も読み書きできるように
+        let new: [CFString: Any] = [kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        let status = SecItemUpdate(item(name) as CFDictionary, new as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
+        return SecItemAdd(item(name).merging(new) { $1 } as CFDictionary, nil) == errSecSuccess
+    }
+
+    private static func read(_ name: String) -> Data? {
+        var out: CFTypeRef?
+        let query = item(name).merging([kSecReturnData: true]) { $1 }
+        return SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+    }
+
+    // MARK: 楽譜の画像
+
+    /// 前の楽譜の画像を消して、新しい楽譜を始める
+    static func clearImages(_ source: Source) {
+        var all = item("\(source.rawValue).image.")
+        all[kSecAttrAccount] = nil               // 楽譜を出すのは1つのアプリだけなので、まとめて消す
+        SecItemDelete(all as CFDictionary)
+    }
+
+    static func setImage(_ png: Data, _ source: Source, _ folder: String, _ index: Int) {
+        write(Data(folder.utf8) + [0] + png, "\(source.rawValue).image.\(index)")
+    }
+
+    /// まだ描けていないか、前の楽譜の画像なら nil
+    static func image(_ source: Source, _ folder: String, _ index: Int) -> Data? {
+        let head = Data(folder.utf8) + [0]
+        guard let d = read("\(source.rawValue).image.\(index)"), d.starts(with: head) else { return nil }
+        return Data(d.dropFirst(head.count))
     }
 
     // MARK: 状態
 
-    private static func stateURL(_ s: Source) -> URL? { container?.appendingPathComponent("\(s.rawValue).json") }
+    private static var last: State?
 
     static func publish(_ state: State, from source: Source) {
-        guard let url = stateURL(source), let data = try? JSONEncoder().encode(state) else { return }
-        // 画面をロックして走っている間も読み書きできるように
-        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        // 変わったのが楽譜の中の位置だけか、何も変わっていないとき（生きているかの問い合わせへの答えも兼ねる）
+        if let score = state.score, var before = last, before.score != nil {
+            before.score?.cursor = score.cursor
+            before.updated = state.updated
+            if before == state {
+                last = state
+                setPosition(score, source)
+                return
+            }
+        }
+        guard let data = try? JSONEncoder().encode(state), write(data, source.rawValue) else { return }
+        last = state
         post("\(source.rawValue).changed")
     }
 
     static func state(of source: Source) -> State? {
-        stateURL(source).flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(State.self, from: $0) }
+        read(source.rawValue).flatMap { try? JSONDecoder().decode(State.self, from: $0) }
+    }
+
+    // MARK: 楽譜の中の位置
+
+    private static var tokens: [Source: Int32] = [:]
+    private static func token(_ s: Source) -> Int32? {
+        if let t = tokens[s] { return t }
+        var t: Int32 = 0
+        guard notify_register_check(prefix + "\(s.rawValue).position", &t) == NOTIFY_STATUS_OK else { return nil }
+        tokens[s] = t
+        return t
+    }
+
+    private static func setPosition(_ score: Score, _ s: Source) {
+        guard let t = token(s) else { return }
+        let x = UInt64(min(1, max(0, score.cursor)) * 1_000_000)
+        notify_set_state(t, UInt64(score.current) << 32 | x)
+        post("\(s.rawValue).position")
+    }
+
+    /// 段の番号と、段の中の位置（0〜1）
+    static func onPosition(of source: Source, _ act: @escaping @MainActor (Int, Double) -> Void) {
+        observe("\(source.rawValue).position") {
+            var v: UInt64 = 0
+            guard let t = token(source), notify_get_state(t, &v) == NOTIFY_STATUS_OK else { return }
+            act(Int(v >> 32), Double(v & 0xFFFF_FFFF) / 1_000_000)
+        }
     }
 
     // MARK: 合図

@@ -67,7 +67,7 @@ targets:
     entitlements:
       path: Listening/Listening.entitlements
       properties:
-        com.apple.security.application-groups: [group.jp.localstudy.runlink]
+        keychain-access-groups: [$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER), $(AppIdentifierPrefix)jp.localstudy.runlink]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.appplelppaz.listening
