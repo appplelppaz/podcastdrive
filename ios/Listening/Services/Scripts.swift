@@ -3,13 +3,13 @@ import JavaScriptCore
 
 /// Web アプリと同じ変換コード（app/material.js・app/subtitle.js）を JavaScriptCore で動かす。
 /// 取り込み時の教材の変換と、字幕の単語の照らし合わせが、Web アプリとまったく同じ結果になる。
-@MainActor
-final class Scripts {
+/// 1つの JSContext は1つの所からだけ使う: shared は画面（main）、取り込みは Importer が自分のものを持つ。
+final class Scripts: @unchecked Sendable {
     static let shared = Scripts()
     private let context: JSContext
     private(set) var lastError: String?
 
-    private init() {
+    init() {
         context = JSContext()!
         context.exceptionHandler = { [weak self] _, value in
             self?.lastError = value?.toString()

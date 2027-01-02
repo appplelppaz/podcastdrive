@@ -230,6 +230,28 @@ final class ListeningTests: XCTestCase {
         XCTAssertEqual(words, [1])
     }
 
+    /// 取り込みは裏で進む: 取り込みの間も main（画面）は止まらず、進み具合が出る
+    func testImportRunsOffTheMainThread() async throws {
+        let library = Library()
+        let urls = [try write("[Demo Radio] Background (20260103).json", Data(Self.json.replacingOccurrences(of: "Morning", with: "Background").utf8)),
+                    try write("[Demo Radio] Background (20260103).ttml", Data(Self.ttml.utf8)),
+                    try write("[Demo Radio] Background (20260103).wav", Self.silence(60))]
+        let job = Task { await library.importFiles(urls) }
+        var ticks = 0, sawProgress = false
+        while library.importing || ticks == 0 {
+            ticks += 1
+            if library.importProgress != nil { sawProgress = true }
+            // main が空いていれば、取り込みの途中でもここが動く
+            if ticks < 50 { await Task.yield() } else { try await Task.sleep(nanoseconds: 1_000_000) }
+            if ticks > 20_000 { break }
+        }
+        _ = await job.value
+        XCTAssertTrue(sawProgress)
+        XCTAssertNil(library.importProgress)
+        let item = try XCTUnwrap(library.items.first { $0.title == "Background" })
+        library.delete(item)
+    }
+
     func testSpeakableKeepsLengthAndSoftensSymbols() {
         let t = "counts as / conduct → 振る舞い"
         let out = Voices.speakable(t)
