@@ -153,6 +153,17 @@ final class ListeningTests: XCTestCase {
         XCTAssertTrue(player.finished)
         XCTAssertEqual(library.position(item.id)?.finished, true)
 
+        // 単語のタップ: 1文目の元の音声を、その単語の時刻から流す（Studio の音声の中の位置に直す）
+        player.go(0)
+        player.forward()
+        player.playFrom(word: 0.7)
+        XCTAssertTrue(player.playing)
+        XCTAssertEqual(player.step?.kind, .original)
+        XCTAssertEqual(player.segIndex, 0)
+        // 流し始めるのは次の一瞬（Task）なので、少し待って位置を見る
+        try await waitUntil(2) { abs((player.originalTime() ?? 0) - 0.7) < 0.15 }
+        player.pause()
+
         // 段階のスワイプ: 訳 → 次の文
         player.go(0)
         player.forward()
@@ -228,6 +239,44 @@ final class ListeningTests: XCTestCase {
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(done, 1)
         XCTAssertEqual(words, [1])
+    }
+
+    /// 取り込みは裏で進む: 取り込みの間も main（画面）は止まらず、進み具合が出る
+    func testImportRunsOffTheMainThread() async throws {
+        let library = Library()
+        let urls = [try write("[Demo Radio] Background (20260103).json", Data(Self.json.replacingOccurrences(of: "Morning", with: "Background").utf8)),
+                    try write("[Demo Radio] Background (20260103).ttml", Data(Self.ttml.utf8)),
+                    try write("[Demo Radio] Background (20260103).wav", Self.silence(60))]
+        let job = Task { await library.importFiles(urls) }
+        var ticks = 0, sawProgress = false
+        while library.importing || ticks == 0 {
+            ticks += 1
+            if library.importProgress != nil { sawProgress = true }
+            // main が空いていれば、取り込みの途中でもここが動く
+            if ticks < 50 { await Task.yield() } else { try await Task.sleep(nanoseconds: 1_000_000) }
+            if ticks > 20_000 { break }
+        }
+        _ = await job.value
+        XCTAssertTrue(sawProgress)
+        XCTAssertNil(library.importProgress)
+        let item = try XCTUnwrap(library.items.first { $0.title == "Background" })
+        library.delete(item)
+    }
+
+    /// 単語のタップ: 空白は前の語に付け、タップした所の単語の時刻を返す（時刻のない語は次の語の時刻）
+    func testWordTokensAndHits() throws {
+        let m = try Scripts.shared.buildMaterial(json: Self.json, ttml: Self.ttml, fix: nil, name: "a.json")
+        let tokens = SubtitleView.tokens(try XCTUnwrap(Scripts.shared.align(m.segments[0], lang: "en")))
+        XCTAssertEqual(tokens.map(\.text).joined(), "Prices went up.")
+        XCTAssertFalse(tokens.contains { $0.text.allSatisfy(\.isWhitespace) })
+        let hits = WordHits()
+        hits.reset("s1")
+        hits.frames = [0: CGRect(x: 0, y: 0, width: 50, height: 30), 1: CGRect(x: 50, y: 0, width: 40, height: 30)]
+        hits.starts = [1: 1.0]
+        XCTAssertEqual(hits.start(at: CGPoint(x: 60, y: 10), seg: "s1"), 1.0)
+        XCTAssertEqual(hits.start(at: CGPoint(x: 10, y: 10), seg: "s1"), 1.0)
+        XCTAssertNil(hits.start(at: CGPoint(x: 300, y: 10), seg: "s1"))
+        XCTAssertNil(hits.start(at: CGPoint(x: 60, y: 10), seg: "other"))
     }
 
     func testSpeakableKeepsLengthAndSoftensSymbols() {

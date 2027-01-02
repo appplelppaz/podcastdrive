@@ -109,6 +109,14 @@ struct LibraryView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
+            if let progress = library.importProgress {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(progress)
+                }
+                .font(.subheadline).foregroundStyle(Theme.haze)
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
             if let note = library.importMessage {
                 Text(note).font(.subheadline).foregroundStyle(Theme.haze)
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -123,7 +131,7 @@ struct LibraryView: View {
         .navigationTitle("Listening")
         .searchable(text: $query, prompt: "Search")
         .overlay {
-            if library.items.isEmpty {
+            if library.items.isEmpty, library.importProgress == nil {
                 ContentUnavailableView {
                     Label("No episodes", systemImage: "waveform")
                 } description: {

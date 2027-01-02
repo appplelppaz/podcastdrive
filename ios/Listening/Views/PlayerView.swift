@@ -13,6 +13,8 @@ struct PlayerView: View {
     @State private var scrubbing = false
     @State private var flash: String?
     @State private var flashID = 0
+    /// 原文の単語の場所（タップした所がどの単語か調べる）
+    @State private var words = WordHits()
 
     private var big: Bool { size == .regular }
     /// iPhone を横にしたとき（車のホルダーなど）
@@ -76,7 +78,7 @@ struct PlayerView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: big ? 28 : 18) {
-                        SubtitleView(seg: seg, lang: player.material?.sourceLanguage, size: big ? 40 : wide ? 24 : 28)
+                        SubtitleView(seg: seg, lang: player.material?.sourceLanguage, size: big ? 40 : wide ? 24 : 28, hits: words)
                             .id("top")
                         spoken(seg)
                     }
@@ -95,7 +97,17 @@ struct PlayerView: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { player.toggle(); show(player.playing ? "play.fill" : "pause.fill") }
+        .coordinateSpace(.named(WordHits.space))
+        // 単語の上をタップ: その単語から流す。それ以外の所: 一時停止・再開
+        .onTapGesture(coordinateSpace: .named(WordHits.space)) { p in
+            if let t = words.start(at: p, seg: seg.id) {
+                player.playFrom(word: t)
+                show("play.fill")
+            } else {
+                player.toggle()
+                show(player.playing ? "play.fill" : "pause.fill")
+            }
+        }
         .onLongPressGesture(minimumDuration: 0.6) { player.restart(); show("arrow.counterclockwise") }
         .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
             let dx = v.translation.width, dy = v.translation.height
@@ -243,44 +255,135 @@ struct StageTrack: View {
     }
 }
 
-/// 字幕: 原文を単語ごとに分け、元の音声で読まれている単語を琥珀色、読み終えた語を白、まだの語を霞んだ色にする
+/// 原文の単語の場所と、元の音声での始まりの時刻。描き直しのたびに画面を作り直さないよう、観察しない入れ物にする
+final class WordHits {
+    static let space = "reading"
+    var seg = ""
+    var frames: [Int: CGRect] = [:]
+    var starts: [Int: Double] = [:]
+
+    func reset(_ id: String) {
+        guard seg != id else { return }
+        seg = id
+        frames = [:]
+        starts = [:]
+    }
+
+    /// タップした所にある単語の始まりの時刻（単語の上でなければ nil）
+    func start(at p: CGPoint, seg id: String) -> Double? {
+        guard seg == id else { return nil }
+        let hit = frames.first { $0.value.insetBy(dx: -3, dy: -4).contains(p) }?.key
+        guard let i = hit else { return nil }
+        // 時刻のない語（記号など）は、その後の最初の時刻のある語から
+        return starts.keys.sorted().first { $0 >= i }.flatMap { starts[$0] }
+    }
+}
+
+/// 字幕: 原文を単語ごとに分け、元の音声で読まれている単語を藍色、読み終えた語を白、まだの語を霞んだ色にする。
+/// 単語の時刻があるときは、単語ごとに並べてタップで選べるようにする
 struct SubtitleView: View {
     @Environment(Player.self) private var player
     var seg: Segment
     var lang: String?
     var size: CGFloat
+    var hits: WordHits
 
     var body: some View {
         let units = Scripts.shared.align(seg, lang: lang)
         // 単語の強調は、元の音声を流している間だけ 1秒に30回描き直す（訳の読み上げ中や止めているときは描き直さない。
         // 120Hz の画面でも電池を使いすぎないように）
         let live = units != nil && player.playing && player.step?.kind == .original
+        let _ = hits.reset(seg.id)
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !live)) { _ in
-            Text(attributed(units, player.originalTime()))
-                .font(.system(size: size, weight: .semibold))
-                .lineSpacing(size * 0.15)
-                .fixedSize(horizontal: false, vertical: true)
+            if let units {
+                let tokens = Self.tokens(units)
+                let colors = Self.colors(tokens, player.originalTime())
+                WordFlow(lineSpacing: size * 0.15) {
+                    ForEach(tokens.indices, id: \.self) { i in
+                        Text(tokens[i].text)
+                            .font(.system(size: size, weight: .semibold))
+                            .foregroundStyle(colors[i])
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WordHits.space)) } action: { r in
+                                hits.frames[i] = r
+                                if let b = tokens[i].b { hits.starts[i] = b }
+                            }
+                    }
+                }
+                .id(seg.id)   // 文が変わったら並べ直し、単語の場所を測り直す
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(seg.original)
+            } else {
+                Text(seg.original)
+                    .font(.system(size: size, weight: .semibold))
+                    .foregroundStyle(Theme.lamp)
+                    .lineSpacing(size * 0.15)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
-    private func attributed(_ units: [Scripts.Unit]?, _ t: Double?) -> AttributedString {
-        guard let units, let t else {
-            var a = AttributedString(seg.original)
-            a.foregroundColor = Theme.lamp
-            return a
-        }
-        var out = AttributedString()
-        var prevDone = false
+    /// 並べる単位: 単語と、その後ろの空白（空白だけの単位は前の語に付ける。行の頭に空白が来ないように）
+    static func tokens(_ units: [Scripts.Unit]) -> [Scripts.Unit] {
+        var out: [Scripts.Unit] = []
         for u in units {
-            var piece = AttributedString(u.text)
-            if let b = u.b, let e = u.e {
-                piece.foregroundColor = t >= b && t < e ? Theme.dial : t >= e ? Theme.lamp : Theme.haze
-                prevDone = t >= e
+            if u.text.allSatisfy(\.isWhitespace), !out.isEmpty {
+                out[out.count - 1].text += u.text
             } else {
-                piece.foregroundColor = prevDone ? Theme.lamp : Theme.haze
+                out.append(u)
             }
-            out += piece
         }
         return out
+    }
+
+    static func colors(_ tokens: [Scripts.Unit], _ t: Double?) -> [Color] {
+        guard let t else { return tokens.map { _ in Theme.lamp } }
+        var prevDone = false
+        return tokens.map { u in
+            if let b = u.b, let e = u.e {
+                prevDone = t >= e
+                return t >= b && t < e ? Theme.dial : t >= e ? Theme.lamp : Theme.haze
+            }
+            return prevDone ? Theme.lamp : Theme.haze
+        }
+    }
+}
+
+/// 単語を左から並べ、入らなければ次の行へ送る
+struct WordFlow: Layout {
+    var lineSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(proposal.width ?? .infinity, subviews)
+        let height = rows.last.map { $0.y + $0.height } ?? 0
+        let width = rows.flatMap(\.items).map { $0.x + $0.size.width }.max() ?? 0
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for row in arrange(bounds.width, subviews) {
+            for item in row.items {
+                subviews[item.index].place(at: CGPoint(x: bounds.minX + item.x, y: bounds.minY + row.y + row.height - item.size.height),
+                                           proposal: ProposedViewSize(item.size))
+            }
+        }
+    }
+
+    private struct Row { var y: CGFloat; var height: CGFloat = 0; var items: [(index: Int, x: CGFloat, size: CGSize)] = [] }
+
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> [Row] {
+        var rows = [Row(y: 0)], x: CGFloat = 0
+        for (i, v) in subviews.enumerated() {
+            var s = v.sizeThatFits(.unspecified)
+            if s.width > width { s = v.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+            if x > 0, x + s.width > width + 0.5 {
+                let last = rows[rows.count - 1]
+                rows.append(Row(y: last.y + last.height + lineSpacing))
+                x = 0
+            }
+            rows[rows.count - 1].items.append((i, x, s))
+            rows[rows.count - 1].height = max(rows[rows.count - 1].height, s.height)
+            x += s.width
+        }
+        return rows
     }
 }
