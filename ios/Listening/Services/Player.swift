@@ -183,6 +183,23 @@ final class Player {
         }
     }
 
+    /// 原文の単語をタップしたとき: 今の文の元の音声を、その単語（元の音声での時刻 t）から流す
+    func playFrom(word t: Double) {
+        guard let m = material, let seg = segment else { return }
+        if playing { halt() }
+        rebuild(stage: 0)
+        guard let i = steps.firstIndex(where: { $0.kind == .original }) else { return }
+        stepIndex = i
+        let at: Double
+        if m.isSprite, let c = m.audio?.clips?[steps[i].clip ?? ""] {
+            at = min(max(c.start, c.start + (t - seg.clip.begin)), c.end)
+        } else {
+            at = min(max(seg.clip.begin, t), seg.clip.end)
+        }
+        resumeAt = (segIndex, i, at)
+        play()
+    }
+
     func next() { if let m = material, segIndex + 1 < m.segments.count { go(segIndex + 1) } }
     func previous() { go(max(0, segIndex - 1)) }
     func restart() { go(segIndex) }

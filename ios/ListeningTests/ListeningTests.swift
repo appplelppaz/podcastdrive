@@ -153,6 +153,16 @@ final class ListeningTests: XCTestCase {
         XCTAssertTrue(player.finished)
         XCTAssertEqual(library.position(item.id)?.finished, true)
 
+        // 単語のタップ: 1文目の元の音声を、その単語の時刻から流す（Studio の音声の中の位置に直す）
+        player.go(0)
+        player.forward()
+        player.playFrom(word: 0.7)
+        XCTAssertTrue(player.playing)
+        XCTAssertEqual(player.step?.kind, .original)
+        XCTAssertEqual(player.segIndex, 0)
+        XCTAssertEqual(player.originalTime() ?? 0, 0.7, accuracy: 0.15)
+        player.pause()
+
         // 段階のスワイプ: 訳 → 次の文
         player.go(0)
         player.forward()
@@ -250,6 +260,22 @@ final class ListeningTests: XCTestCase {
         XCTAssertNil(library.importProgress)
         let item = try XCTUnwrap(library.items.first { $0.title == "Background" })
         library.delete(item)
+    }
+
+    /// 単語のタップ: 空白は前の語に付け、タップした所の単語の時刻を返す（時刻のない語は次の語の時刻）
+    func testWordTokensAndHits() throws {
+        let m = try Scripts.shared.buildMaterial(json: Self.json, ttml: Self.ttml, fix: nil, name: "a.json")
+        let tokens = SubtitleView.tokens(try XCTUnwrap(Scripts.shared.align(m.segments[0], lang: "en")))
+        XCTAssertEqual(tokens.map(\.text).joined(), "Prices went up.")
+        XCTAssertFalse(tokens.contains { $0.text.allSatisfy(\.isWhitespace) })
+        let hits = WordHits()
+        hits.reset("s1")
+        hits.frames = [0: CGRect(x: 0, y: 0, width: 50, height: 30), 1: CGRect(x: 50, y: 0, width: 40, height: 30)]
+        hits.starts = [1: 1.0]
+        XCTAssertEqual(hits.start(at: CGPoint(x: 60, y: 10), seg: "s1"), 1.0)
+        XCTAssertEqual(hits.start(at: CGPoint(x: 10, y: 10), seg: "s1"), 1.0)
+        XCTAssertNil(hits.start(at: CGPoint(x: 300, y: 10), seg: "s1"))
+        XCTAssertNil(hits.start(at: CGPoint(x: 60, y: 10), seg: "other"))
     }
 
     func testSpeakableKeepsLengthAndSoftensSymbols() {

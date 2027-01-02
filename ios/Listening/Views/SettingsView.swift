@@ -39,7 +39,7 @@ struct SettingsView: View {
                 Section {
                     Button("Reset", role: .destructive) { store.reset() }
                 } footer: {
-                    Text("On the sentence: tap to pause, swipe left for next, swipe right to go back, hold to restart.")
+                    Text("Tap a word to play from it. Tap elsewhere to pause. Swipe left for next, right to go back. Hold to restart.")
                 }
             }
             .scrollContentBackground(.hidden)
