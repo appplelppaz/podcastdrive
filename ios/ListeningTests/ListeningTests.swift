@@ -160,7 +160,8 @@ final class ListeningTests: XCTestCase {
         XCTAssertTrue(player.playing)
         XCTAssertEqual(player.step?.kind, .original)
         XCTAssertEqual(player.segIndex, 0)
-        XCTAssertEqual(player.originalTime() ?? 0, 0.7, accuracy: 0.15)
+        // 流し始めるのは次の一瞬（Task）なので、少し待って位置を見る
+        try await waitUntil(2) { abs((player.originalTime() ?? 0) - 0.7) < 0.15 }
         player.pause()
 
         // 段階のスワイプ: 訳 → 次の文
